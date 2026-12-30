@@ -52,7 +52,7 @@ var Extras = (() => {
 
   const on = (s, k) => !!(s.ev && s.ev.k === k);
   function begin(s, k) { s.ev = { k, l: EVENTS[k].l, taps: 0 }; s.events.push({ e: 'evento', k }); }
-  const init = s => Object.assign(s, { ev: null, evT: rnd(25, 40), last: [], giantT: rnd(45, 70), museum: {}, goal: { i: 0, n: 0, l: 60 }, goals: 0, streak: 0, streakT: 0, flip: false, wind: 1, hammer: 0, hit: 0, spring: 0, sprung: 0, chest: null, fz: fresh() });
+  const init = s => Object.assign(s, { ev: null, evT: rnd(25, 40), last: [], giantT: rnd(45, 70), museum: {}, goal: { i: 0, n: 0, l: 60 }, goals: 0, streak: 0, streakT: 0, flip: false, wind: 1, hammer: 0, hit: 0, spring: 0, sprung: 0, chest: null, fz: fresh(), shop: noShop(), bolt: 9, flash: 0, gula: 0 });
 
   /* novidades das fases: l lanternas, c cristais em cadeia, q pedra quente, r relíquia, b chefe.
      Da 7 à 11 entra uma por fase; dali em diante elas se misturam. */
@@ -148,6 +148,36 @@ var Extras = (() => {
     robos: ['Tatus de roda', 'Tatus com placas', 'Tatus de elite', 'Tatus de aço', 'Tatus reais']
   };
   const HAMMER = { x: 226, y: 392 }, SPRING = { x: 356, y: 812 };
-  return { twist, news, LAMPS, OIL, PARTS, BOSS, fresh, lit, mark, linked, broke, worth, cleared, GIANTS, EVENTS, MUSEUM, NAME, TOTAL, KIND, CLASS, NAMES, FORMS, HAMMER, SPRING, init, tick, tap, find, count, on, begin, count1, goalText };
+  /* Loja: gasta o dinheiro que sobra. Melhorias valem em todas as fases; peças especiais ligam e desligam.
+     Preço fixo, que quadruplica a cada nível: cada nível fica ao alcance umas quatro fases depois do anterior. */
+  const PERKS = {
+    adianta: ['Começo adiantado', 60e3, n => `As peças começam no nível ${n + 1}`],
+    funil: ['Funil cheio', 40e3, n => `${n * 20}% de chance de uma pedra a mais`],
+    pilao: ['Pilão pesado', 40e3, n => `Pilões ${n * 12}% mais fortes`],
+    tatu: ['Tatu ligeiro', 40e3, n => `Tatus ${n * 6}% mais rápidos`],
+    coletor: ['Coletor rico', 50e3, n => `Entregas valem ${n * 5}% a mais`],
+    gema: ['Olho de gema', 50e3, n => `Chance de gema ${n}% maior`]
+  };
+  const SPECIAL = {
+    comporta: ['Comporta dupla', 120e3, 'Solta o dobro, e o funil repõe na hora.', 'Demora mais para recarregar.'],
+    tatu: ['Tatu capataz', 250e3, 'Acelera em 50% os tatus perto dele.', 'Ocupa a vaga de um tatu e não carrega.'],
+    pilao: ['Pilão de trovão', 500e3, 'A cada 7 segundos, um raio quebra tudo no moinho, e esses pedaços valem o triplo.', 'Entre os raios, bate mais fraco.'],
+    esteira: ['Esteira ímã', 900e3, 'As gemas voam por cima da fila e valem 50% a mais.', 'A esteira anda um pouco mais devagar.'],
+    coletor: ['Coletor guloso', 1.6e6, 'Entregas seguidas enchem a barra: paga até 35% a mais.', 'Barra vazia paga 15% a menos. Parou, ela zera.']
+  };
+  const PERKMAX = 5, noShop = () => ({ perk: Object.fromEntries(Object.keys(PERKS).map(k => [k, 0])), own: {}, use: {} });
+  // lê um salvamento, novo ou antigo, sem confiar no que vem nele
+  const readShop = d => { const o = noShop(); if (d && typeof d === 'object') { for (const k in PERKS) o.perk[k] = Math.max(0, Math.min(PERKMAX, Math.floor(+(d.perk || {})[k]) || 0)); for (const k in SPECIAL) { o.own[k] = !!(d.own || {})[k]; o.use[k] = o.own[k] && !!(d.use || {})[k]; } } return o; };
+  const perk = (s, k) => s.shop.perk[k], using = (s, k) => !!s.shop.use[k];
+  const perkCost = (s, k) => perk(s, k) >= PERKMAX ? Infinity : PERKS[k][1] * 4 ** perk(s, k);
+  function shopBuy(s, kind, k) {
+    const sp = kind === 'especial'; if (sp && s.shop.own[k]) { s.shop.use[k] = !s.shop.use[k]; s.events.push({ e: 'equipou' }); return true; }
+    const c = sp ? SPECIAL[k][1] : perkCost(s, k); if (!(s.money >= c)) return false;
+    s.money -= c; if (sp) s.shop.own[k] = s.shop.use[k] = true; else s.shop.perk[k]++;
+    s.events.push({ e: 'comprou' }); return true;
+  }
+  const canShop = s => Object.keys(PERKS).some(k => s.money >= perkCost(s, k)) || Object.keys(SPECIAL).some(k => !s.shop.own[k] && s.money >= SPECIAL[k][1]);
+
+  return { PERKS, SPECIAL, PERKMAX, noShop, readShop, perk, using, perkCost, shopBuy, canShop, twist, news, LAMPS, OIL, PARTS, BOSS, fresh, lit, mark, linked, broke, worth, cleared, GIANTS, EVENTS, MUSEUM, NAME, TOTAL, KIND, CLASS, NAMES, FORMS, HAMMER, SPRING, init, tick, tap, find, count, on, begin, count1, goalText };
 })();
 if (typeof module !== 'undefined') module.exports = Extras;

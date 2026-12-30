@@ -4,6 +4,7 @@
   let s, last = 0, saveT = 0, scale = 1, shown = '', paused = false;
   const br = x => x.toFixed(1).replace('.0', '').replace('.', ',');
   const fmt = n => n < 1e4 ? String(Math.floor(n + 1e-6)) : n < 1e6 ? br(Math.floor(n / 100) / 10) + 'k' : br(Math.floor(n / 1e5) / 10) + 'M';
+  const COPY = 'mina-antes-da-loja'; // cópia do salvamento de antes desta versão, por segurança
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(Sim.dump(s))); } catch (e) {} };
   // posição da etiqueta de cada peça: x, y
   const AT = { preciosas: [24, 146], funil: [176, 146], comporta: [244, 364], esteira: [24, 494], rolos: [98, 558], varredor: [24, 292], robos: [146, 804], coletor: [28, 738] };
@@ -21,6 +22,7 @@
       b.children[1].textContent = max ? 'máx' : fmt(cost); b.children[2].textContent = s.lv[k];
       b.setAttribute('aria-label', `Melhorar ${Sim.PARTS[k].name}, nível ${s.lv[k]}, ${max ? 'nível máximo' : 'preço ' + cost}`);
     }
+    $('shop').classList.toggle('new', Sim.X.canShop(s));
     const w = Math.floor(S.gem(s) * 100 + .5); $('chance').textContent = `${w}% das pedras`;
   }
   function press(k) { if (Sim.buy(s, k)) { save(); hud(); return true; } return false; }
@@ -40,7 +42,7 @@
     if (s.done && Sim.nextPhase(s)) { $('hint').hidden = true; $('bar').classList.remove('blink'); shown = ''; save(); hud(); size(); }
     close();
   };
-  $('again').onclick = () => { const keep = s.museum; s = Sim.create(); s.museum = keep; // o museu não se perde
+  $('again').onclick = () => { const keep = s.museum, shop = s.shop; s = Sim.create({ shop }); s.museum = keep; for (const k in s.lv) s.lv[k] = 1 + shop.perk.adianta; // o museu e a loja não se perdem
     shown = ''; save(); hud(); size(); close(); };
   // código de progresso: leva a mina de um aparelho ou endereço para outro
   const pack = () => 'TATU' + btoa(JSON.stringify(Sim.dump(s)));
@@ -49,13 +51,24 @@
     if (!d || typeof d.lv !== 'object') throw 0;
     o.phase = Math.floor(num(d.phase, 0, 24)); o.money = num(d.money, 0, 1e15); o.earned = num(d.earned, 0, 1e18); o.goals = Math.floor(num(d.goals, 0, 1e6));
     for (const k in Sim.PARTS) o.lv[k] = Math.floor(num(d.lv[k], 1, 20)); for (const k in Sim.X.NAME) if (d.museum && d.museum[k]) o.museum[k] = Math.floor(num(d.museum[k], 1, 1e9));
-    o.goal = { i: Math.floor(num(d.goal && d.goal.i, 0, 1e6)), n: 0, l: 60 }; return o;
+    o.goal = { i: Math.floor(num(d.goal && d.goal.i, 0, 1e6)), n: 0, l: 60 }; o.shop = Sim.X.readShop(d.shop); if (d.fz) o.fz = { parts: Math.floor(num(d.fz.parts, 0, 4)), boss: 0, won: d.fz.won ? 1 : 0 }; return o;
   }
   const say = t => { $('pm').textContent = t; };
   $('carry').onclick = () => { $('pc').value = pack(); say('Copie este código e cole no outro lugar. Ou cole aqui um código seu e toque em Carregar.'); $('prog').hidden = false; };
   $('pcopy').onclick = async () => { const c = $('pc'); c.value = pack(); try { await navigator.clipboard.writeText(c.value); say('Código copiado.'); } catch (e) { c.focus(); c.select(); say('Não consegui copiar sozinho. O código está selecionado: use Copiar do celular.'); } };
   $('pload').onclick = () => { try { const d = unpack($('pc').value); s = Sim.create(d); shown = ''; save(); hud(); size(); $('prog').hidden = true; close(); } catch (e) { say('Este código não funcionou. Confira se ele foi colado inteiro.'); } };
   $('pback').onclick = () => { $('prog').hidden = true; };
+  // loja: peças especiais primeiro, depois as melhorias permanentes
+  function store() {
+    const X = Sim.X, y = $('sl').scrollTop, btn = (kind, k, cost, own, use) => own ? `<button data-k="${kind}" data-i="${k}" class="${use ? 'on' : ''}" aria-pressed="${use}">${use ? 'Em uso. Toque para guardar' : 'Usar na mina'}</button>` : cost === Infinity ? '<button disabled>No máximo</button>' : `<button data-k="${kind}" data-i="${k}" ${s.money >= cost ? 'class="go"' : 'disabled'}>${s.money >= cost ? 'Comprar por ' + fmt(cost) : `Custa ${fmt(cost)}, faltam ${fmt(Math.ceil(cost - s.money))}`}</button>`;
+    $('sm').textContent = fmt(s.money);
+    $('sl').innerHTML = '<h3>Peças especiais</h3><p class="n">Compra uma vez. Pode ligar e desligar quando quiser.</p>' + Object.entries(X.SPECIAL).map(([k, [n, cost, a, b]]) => `<div class="it"><canvas width="348" height="300" data-k="especial" data-i="${k}"></canvas><div><strong>${n}</strong><p>${a}</p><p class="n">${b}</p></div>${btn('especial', k, cost, s.shop.own[k], s.shop.use[k])}</div>`).join('')
+      + '<h3>Melhorias permanentes</h3><p class="n">Valem em todas as fases.</p>' + Object.entries(X.PERKS).map(([k, [n, , f]]) => { const l = X.perk(s, k); return `<div class="it"><canvas width="348" height="300" data-k="perk" data-i="${k}"></canvas><div><strong>${n}</strong>${l ? `<p>${f(l)}</p>` : ''}${l < X.PERKMAX ? `<p class="n">${l ? 'Próximo: ' : ''}${l ? f(l + 1).toLowerCase() : f(1)}</p>` : ''}<div class="pips" role="img" aria-label="Nível ${l} de ${X.PERKMAX}">${[0, 1, 2, 3, 4].map(i => `<i class="${i < l ? 'f' : ''}"></i>`).join('')}</div></div>${btn('perk', k, X.perkCost(s, k))}</div>`; }).join('');
+    for (const c of $('sl').querySelectorAll('canvas')) Draw.goods(c, c.dataset.k, c.dataset.i); $('sl').scrollTop = y;
+  }
+  $('shop').onclick = () => { held = false; paused = true; $('store').hidden = false; store(); $('sl').scrollTop = 0; };
+  $('sl').onclick = e => { const b = e.target.closest('button[data-k]'); if (b && Sim.shop(s, b.dataset.k, b.dataset.i)) { Sound.handle(s); s.events.length = 0; shown = ''; save(); hud(); store(); } };
+  $('sx').onclick = () => { $('store').hidden = true; paused = false; };
   // museu: o que já foi descoberto
   $('gems').onclick = () => {
     held = false; paused = true; $('mus').hidden = false;
@@ -102,6 +115,7 @@
   }
   function start(data) {
     if (!data || !data.lv) try { data = JSON.parse(localStorage.getItem(KEY)); } catch (e) { data = null; }
+    try { const old = localStorage.getItem(KEY); if (old && !JSON.parse(old).shop && !localStorage.getItem(COPY)) localStorage.setItem(COPY, old); } catch (e) {}
     s = Sim.create(data); applyTheme(); size();  $('hint').hidden = s.phase > 0 || s.earned > 60; addEventListener('resize', size); addEventListener('pagehide', save); hud();
     window.jogo = { get s() { return s; }, press };
     requestAnimationFrame(n => { last = n; loop(n); });

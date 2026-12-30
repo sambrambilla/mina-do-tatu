@@ -81,6 +81,7 @@ var Sim = (() => {
       rocks: [], robos: [], ghosts: [], events: []
     };
     X.init(s); s.pay = v => earn(s, v);
+    if (save && save.shop) s.shop = X.readShop(save.shop);
     if (save && save.lv) {
       if (save.museum) s.museum = { ...save.museum }; if (save.goal) s.goal = { ...save.goal }; s.goals = save.goals || 0; if (save.fz) for (const k of ['parts', 'boss', 'won']) s.fz[k] = +save.fz[k] || 0;
       for (const k of ['phase', 'money', 'earned', 'gems', 'buys']) if (k in save) s[k] = save[k];
@@ -91,34 +92,34 @@ var Sim = (() => {
     for (let i = 0; i < 4; i++) addRock(s, 190 + i * 40, 300 - i * 4, 2); // já começa com pilha
     return s;
   }
-  const dump = s => ({ phase: s.phase, money: s.money, earned: s.earned, gems: s.gems, buys: s.buys, done: s.done, lv: { ...s.lv }, museum: { ...s.museum }, goal: { ...s.goal }, goals: s.goals, fz: { parts: s.fz.parts, boss: s.fz.boss, won: s.fz.won } });
+  const dump = s => ({ phase: s.phase, money: s.money, earned: s.earned, gems: s.gems, buys: s.buys, done: s.done, lv: { ...s.lv }, museum: { ...s.museum }, goal: { ...s.goal }, goals: s.goals, fz: { parts: s.fz.parts, boss: s.fz.boss, won: s.fz.won }, shop: JSON.parse(JSON.stringify(s.shop)) });
 
   const stat = {
     // cada peça tem o seu relógio; nenhuma espera a outra
     every: s => Math.max(.5, 2 * .94 ** (s.lv.funil - 1)),
-    wait: s => Math.max(.8, 4 * .92 ** (s.lv.comporta - 1)),
+    wait: s => Math.max(.8, 4 * .92 ** (s.lv.comporta - 1)) * (X.using(s, 'comporta') ? 1.4 : 1),
     auto: s => Math.max(3.5, 5 - .15 * (s.lv.comporta - 10)), autoBatch: s => 5 + Math.floor(Math.max(0, s.lv.comporta - 10) * .3), // segunda comporta (nível 10): abre sozinha; 5 s e 5 pedras, até 3,5 s e 8 pedras no 20
-    batch: s => 3 + Math.floor(s.lv.comporta / 2),
+    batch: s => (3 + Math.floor(s.lv.comporta / 2)) * (X.using(s, 'comporta') ? 2 : 1),
     drops: s => 1 + Math.min(3, Math.floor(s.lv.funil / 5)),
     cap: s => Math.min(16, 11 + s.lv.comporta), // o que cabe de verdade na rampa
-    belt: s => 20 * 1.1 ** (s.lv.esteira - 1),
+    belt: s => 20 * 1.1 ** (s.lv.esteira - 1) * (X.using(s, 'esteira') ? .9 : 1),
     reach: s => Math.min(96, 34 * 1.1 ** (s.lv.varredor - 1)),
     sweep: s => 34 * 1.1 ** (s.lv.varredor - 1),
     // pancadas: a pedra fica mais dura a cada fase, e o nível dos pilões aumenta a força
-    force: s => 1 + .22 * (s.lv.rolos - 1),
+    force: s => (1 + .22 * (s.lv.rolos - 1)) * (1 + .12 * X.perk(s, 'pilao')) * (X.using(s, 'pilao') ? .85 : 1),
     hard: (s, kind) => (2.2 + kind * .9) * (1 + .03 * s.phase),
     pace: s => (1.3 + .05 * (s.lv.rolos - 1)) * (X.on(s, 'carvao') ? 2 : 1),
     bite: s => 1 + .05 * (s.lv.rolos - 1),
-    mult: s => (1 + .12 * (s.lv.coletor - 1)) * (1 + .02 * X.count(s)), // museu: 2% por peça encontrada
-    gem: s => Math.min(.25, .04 + .008 * (s.lv.preciosas - 1)) + (X.on(s, 'cristal') ? .3 : 0), // chance de cada pedra do funil ser preciosa
+    mult: s => (1 + .12 * (s.lv.coletor - 1)) * (1 + .02 * X.count(s)) * (1 + .05 * X.perk(s, 'coletor')) * (X.using(s, 'coletor') ? .85 + .5 * s.gula : 1), // museu: 2% por peça encontrada
+    gem: s => Math.min(.25, .04 + .008 * (s.lv.preciosas - 1)) + .01 * X.perk(s, 'gema') + (X.on(s, 'cristal') ? .3 : 0), // chance de cada pedra do funil ser preciosa
     cost: (s, k) => s.lv[k] >= top(s, k) ? Infinity : price(s, k, s.lv[k])
   };
   // fragmento vale metade do tipo, arredondado para baixo, mínimo 1
   function nextPhase(s) {
     if (s.phase >= PHASES.length - 1) return false;
-    s.phase++; s.fz = X.fresh(); for (const k in s.lv) s.lv[k] = 1; s.rocks = []; s.robos = []; s.ghosts = []; s.queue = []; s.gateT = 1.5; s.open = false; s.autoT = 0; s.avg = 3 * GAIN ** s.phase; for (let i = 0; i < 4; i++) addRock(s, 190 + i * 40, 300 - i * 4, 2); s.done = false; s.bonus = null; s.ev = null; s.chest = null; s.giant = undefined; s.flip = false; return true;
+    s.phase++; s.fz = X.fresh(); for (const k in s.lv) s.lv[k] = 1 + X.perk(s, 'adianta'); s.gula = 0; s.rocks = []; s.robos = []; s.ghosts = []; s.queue = []; s.gateT = 1.5; s.open = false; s.autoT = 0; s.avg = 3 * GAIN ** s.phase; for (let i = 0; i < 4; i++) addRock(s, 190 + i * 40, 300 - i * 4, 2); s.done = false; s.bonus = null; s.ev = null; s.chest = null; s.giant = undefined; s.flip = false; return true;
   }
-  const value = (s, r) => (r.size ? WORTH[r.kind] : Math.max(1, WORTH[r.kind] >> 1)) * stat.bite(s) * stat.mult(s) * GAIN ** s.phase * (r.perfect ? 5 : 1) * X.worth(s, r);
+  const value = (s, r) => (r.size ? WORTH[r.kind] : Math.max(1, WORTH[r.kind] >> 1)) * stat.bite(s) * stat.mult(s) * GAIN ** s.phase * (r.perfect ? 5 : 1) * X.worth(s, r) * (r.kind > 3 && r.kind < 9 && X.using(s, 'esteira') ? 1.5 : 1) * (r.volt ? 3 : 1);
   const found = s => GEMS.filter(g => s.lv.preciosas >= g.at).length;
   // as descobertas mais novas são mais raras
   const pick = s => { if (Math.random() >= stat.gem(s)) return pickKind(); let i = 0; const n = found(s); while (i < n - 1 && Math.random() < .5) i++; return 4 + i; };
@@ -134,6 +135,8 @@ var Sim = (() => {
     s.money -= c; s.lv[k]++; s.events.push({ e: 'up', k }); return true;
   }
 
+  // compra na loja; o começo adiantado já levanta as peças desta fase que estiverem abaixo
+  function shop(s, kind, k) { const ok = X.shopBuy(s, kind, k); if (ok && k === 'adianta') for (const p in s.lv) s.lv[p] = Math.max(s.lv[p], Math.min(top(s, p), 1 + X.perk(s, 'adianta'))); return ok; }
   /* quebra em pedaços: n = quantos médios (o que falta vira fragmento) */
   function split(s, r, mids) {
     const i = s.rocks.indexOf(r); if (i < 0) return; s.rocks.splice(i, 1); X.count1(s, 'quebra'); X.broke(s, r);
@@ -162,7 +165,7 @@ var Sim = (() => {
     if (packed(s)) return 'esteira cheia';
     if (s.gateT > 0) return 'espera';
     if (!s.inBin) return 'vazia';
-    s.open = true; s.self = false; s.left = stat.batch(s); s.openT = 2.5; s.events.push({ e: 'lever' }); return 'abriu';
+    s.open = true; s.self = false; s.left = stat.batch(s); s.openT = 2.5; if (X.using(s, 'comporta')) { s.openT = 4; s.autoT = 0; } s.events.push({ e: 'lever' }); return 'abriu';
   }
   /* puxão no contrapeso: abre na hora, mesmo recarregando, e solta pedras a mais */
   function pullWeight(s) {
@@ -220,9 +223,9 @@ var Sim = (() => {
     }
     for (let it = 0; it < 3; it++) {
       for (let i = 0; i < R.length; i++) {
-        const a = R[i]; if (a.held) continue;
+        const a = R[i]; if (a.held || a.fly) continue;
         for (let j = i + 1; j < R.length; j++) {
-          const b = R[j]; if (b.held) continue;
+          const b = R[j]; if (b.held || b.fly) continue;
           const dx = b.x - a.x; if (dx > 52) break; const m = a.r + b.r; if (dx > m || dx < -m) continue;
           const dy = b.y - a.y, q = dx * dx + dy * dy; if (q >= m * m || q < 1e-6) continue;
           const d = Math.sqrt(q), nx = dx / d, ny = dy / d, ma = a.r * a.r, mb = b.r * b.r, p = Math.min(m - d, 1.2), ia = mb / (ma + mb), ib = 1 - ia;
@@ -292,13 +295,30 @@ var Sim = (() => {
     });
   }
 
+  /* peças especiais da loja que agem a cada passo */
+  function specials(s) {
+    s.flash -= STEP; s.bolt -= STEP;
+    if (X.using(s, 'pilao') && s.bolt <= 0) { // raio: quebra tudo que está no moinho; a gigante só racha
+      const L = s.rocks.filter(r => !r.held && r.size > 1 && r.x > 252 && r.x < 350 && r.y > 470 && r.y < 605);
+      if (L.length) { const id = s.ids; s.bolt = 7; s.flash = .35; s.events.push({ e: 'raio', x: 305, y: 540 }); for (const r of L) if (r.size === 3) { r.dmg = (r.dmg || 0) + .3; r.shrink = .12; if (r.dmg >= 1) split(s, r); } else split(s, r, 2); for (const r of s.rocks) if (r.id > id && r.size < 2) r.volt = true; }
+    }
+    const mag = X.using(s, 'esteira');
+    for (const r of s.rocks) { // ímã: a gema passa por cima da fila da esteira
+      r.fly = mag && !r.held && r.size === 1 && r.kind > 3 && r.kind < 9 && r.x < 292 && r.y > 384 && r.y < 440 && (r.past || r.y > 392);
+      if (r.fly) { r.vx = 170; r.vy = (403 - r.y) * 9; r.quiet = 0; }
+    }
+    if (X.using(s, 'coletor')) { if (s.streakT < 2.5) s.gula = 0; } else s.gula = 0;
+    if (X.using(s, 'tatu')) { const f = s.foreman = s.foreman || { x: 210, dir: 1, step: 0 }; f.x += f.dir * 26 * STEP; f.step += 26 * STEP; if (f.x > 300) f.dir = -1; if (f.x < SELLX + 26) f.dir = 1; } else s.foreman = null;
+  }
+
   function workers(s) {
-    const n = Math.min(20, s.lv.robos), gap = Math.min(17, 200 / Math.max(1, n - 1));
+    const n = Math.min(20, s.lv.robos) - (s.foreman && s.lv.robos > 3 ? 1 : 0), gap = Math.min(17, 200 / Math.max(1, n - 1));
+    while (s.robos.length > n) { const w = s.robos.pop(); for (const r of [w.rock, ...w.extra]) if (r) r.tag = r.held = null; } // o capataz ocupa uma vaga
     while (s.robos.length < n) { const i = s.robos.length; s.robos.push({ i, cls: X.CLASS[i % 4], name: X.NAMES[i], x: SELLX + 14 + i * gap, dir: 1, st: 'procurar', rock: null, extra: [], step: 0, moving: false, lift: 0, trips: 0, tired: 0, party: 0 }); }
     for (const w of s.robos) {
       w.moving = false; w.tired -= STEP;
       if (w.party > 0) { w.party -= STEP; continue; } // comemorando
-      const sp = WALK * STEP * (w.st === 'levar' ? w.cls.load : w.cls.walk) * (w.tired > 0 ? .55 : 1), home = SELLX + 14 + w.i * gap;
+      const sp = WALK * STEP * (w.st === 'levar' ? w.cls.load : w.cls.walk) * (w.tired > 0 ? .55 : 1) * (1 + .06 * X.perk(s, 'tatu')) * (s.foreman && Math.abs(w.x - s.foreman.x) < 70 ? 1.5 : 1), home = SELLX + 14 + w.i * gap;
       const go = x => { const d = x - w.x; if (Math.abs(d) <= sp) { w.x = x; return true; } w.dir = Math.sign(d); w.x += w.dir * sp; w.step += sp; w.moving = true; return false; };
       const free = r => !(r.tag || r.held || r.size > 1 || r.y < 690 || Math.abs(r.vy) > 60);
       if (w.st === 'procurar') {
@@ -321,7 +341,7 @@ var Sim = (() => {
           const v = value(s, r) * (X.on(s, 'ouro') ? 3 : X.on(s, 'filao') ? 2 : 1), gem = r.kind > 3; s.avg += (Math.min(v, s.avg * 6) - s.avg) * .05;
           s.rocks.splice(s.rocks.indexOf(r), 1); X.find(s, X.KIND[r.kind]); if (r.perfect) X.find(s, 'm-perfeita');
           s.events.push({ e: 'sell', v, gem: r.perfect ? 'Gema perfeita!' : r.kind === 9 ? 'Ouro' : gem ? GEMS[r.kind - 4].name : '' }); earn(s, v); X.count1(s, 'entrega'); if (gem && r.kind < 9) X.count1(s, 'gema');
-          s.streak++; s.streakT = 4; X.count1(s, 'seguidas', s.streak);
+          s.streak++; s.streakT = 4; if (X.using(s, 'coletor')) s.gula = Math.min(1, s.gula + 1 / 40); X.count1(s, 'seguidas', s.streak);
           if (s.streak % 25 === 0) { const b = s.avg * 2; earn(s, b); s.events.push({ e: 'sequencia', n: s.streak, v: b }); }
           if (gem) w.party = .8;
         }
@@ -357,7 +377,7 @@ var Sim = (() => {
     // funil: relógio próprio; o nível dá o intervalo e quantas pedras saem
     // com a rampa cheia ele fica pronto e espera; assim que abre espaço, solta só o que cabe
     s.autoT = Math.max(0, s.autoT - STEP);
-    if (s.autoT === 0 && stock(s) < stat.cap(s)) { for (let i = stat.drops(s); i-- && stock(s) < stat.cap(s);) s.queue.push(pick(s)); s.autoT = stat.every(s); }
+    if (s.autoT === 0 && stock(s) < stat.cap(s)) { for (let i = stat.drops(s) + (Math.random() < .2 * X.perk(s, 'funil') ? 1 : 0); i-- && stock(s) < stat.cap(s);) s.queue.push(pick(s)); s.autoT = stat.every(s); }
     // comporta: solta um lote, fecha e recarrega. Só abre no toque.
     for (const r of s.rocks) if (!r.past && r.x < GATE.x - 4 && r.y < 420) { r.past = 1; s.left--; }
     s.pull -= STEP; if (s.lv.comporta >= 10) s.auto2 = Math.max(0, s.auto2 - STEP);
@@ -384,7 +404,7 @@ var Sim = (() => {
     else if (s.bonusT <= 0) { s.bonus = { x: rnd(70, 320), y0: rnd(230, 660), y: 0, vx: rnd(14, 24) * (Math.random() < .5 ? -1 : 1), l: 6, type: Math.random() < .5 ? 1 : 0 }; s.bonus.y = s.bonus.y0; s.bonusT = rnd(45, 90); }
     s.fixed = solids(s); s.rocks.sort((a, b) => a.x - b.x); // em ordem de x: cada pedra só olha as vizinhas
     for (let i = 0; i < SUB; i++) substep(s);
-    crack(s); workers(s);
+    crack(s); specials(s); workers(s);
     if (s.rocks.length > MAX) {
       const free = s.rocks.filter(r => !r.tag && !r.held && r.y > 700).sort((a, b) => a.size - b.size);
       for (const r of free.slice(0, s.rocks.length - MAX)) { s.rocks.splice(s.rocks.indexOf(r), 1); s.ghosts.push({ r, l: 1 }); }
@@ -393,6 +413,6 @@ var Sim = (() => {
   }
   function advance(s, dt) { s.acc = Math.min(.1, s.acc + dt); while (s.acc >= STEP) { tick(s); s.acc -= STEP; } }
 
-  return { herd, create, dump, advance, tick, tap, openGate, stock, buy, stat, GEMS, found, pestles, beat, chute, TABLE, GRATE, LID, CHEEK, PARTS, PHASES, BIN, GATE, BELT, WORLDS, solids, has, nextPhase, top, progress, pegs, X, WEIGHTS, HOOK, weight, WHEEL, ARM, FLOOR, RAD };
+  return { shop, herd, create, dump, advance, tick, tap, openGate, stock, buy, stat, GEMS, found, pestles, beat, chute, TABLE, GRATE, LID, CHEEK, PARTS, PHASES, BIN, GATE, BELT, WORLDS, solids, has, nextPhase, top, progress, pegs, X, WEIGHTS, HOOK, weight, WHEEL, ARM, FLOOR, RAD };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

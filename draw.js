@@ -293,7 +293,7 @@ var Draw = (() => {
     // bateria de pilões
     {
       const slab = q => { c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = 11.600; line(c, ...q); c.strokeStyle = BODY; c.lineWidth = 8.400; line(c, ...q); c.lineCap = 'butt'; };
-      slab(S.TABLE); slab(S.chute(s)); machine();
+      slab(S.TABLE); { const q = S.TABLE; c.fillStyle = INK; for (let i = 1; i < 7; i++) { const x = q[0] + (q[2] - q[0]) * i / 7, y = q[1] + (q[3] - q[1]) * i / 7; c.save(); c.translate(x, y); c.rotate(.32); solid(c, -3, -1.5, 6, 3, 1.5); c.restore(); } } slab(S.chute(s)); machine();
       slab(S.LID); machine();
       { const q = S.GRATE; box(c, q[0] - 4, 484, 8, 6); c.lineWidth = 1.600; line(c, q[0] - 3, 490, q[0] - 3, q[3]); line(c, q[0] + 3, 490, q[0] + 3, q[3]); for (let y = 500; y < q[3]; y += 14) line(c, q[0] - 3, y, q[0] + 3, y); }
       line(c, S.CHEEK[0], S.CHEEK[1], S.CHEEK[2], S.CHEEK[3]);

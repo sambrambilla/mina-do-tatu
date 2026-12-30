@@ -19,7 +19,7 @@ var Sim = (() => {
   const top = (s, k) => k === 'robos' ? 12 : 20;
   // cada fase é uma mina nova: tudo custa e rende mais
   const PRICE = 1.35, GAIN = 1.35;
-  const price = (s, k, lv) => Math.round(PARTS[k].base * PARTS[k].grow ** (lv - 1) * PRICE ** s.phase / 5) * 5;
+  const price = (s, k, lv) => Math.round(PARTS[k].base * PARTS[k].grow ** (lv - 1) * (1 + (lv - 1) * .05) * PRICE ** s.phase / 5) * 5;
   // o que manda é o dinheiro: quanto já foi investido nesta mina e quanto falta para tudo chegar ao máximo
   const progress = s => {
     let have = 0, need = 0; for (const k in s.lv) for (let l = 1; l < top(s, k); l++) { const c = price(s, k, l); need += c; if (l < s.lv[k]) have += c; }
@@ -241,7 +241,7 @@ var Sim = (() => {
         if (r.x > 310 && r.y > 380 && r.y < 480) seg(r, LID[0], LID[1], LID[2], LID[3], 4, 0, .01);
         if (r.size > 1 && r.x > 290 && r.y > 430 && r.y < 640) seg(r, GRATE[0], GRATE[1], GRATE[2], GRATE[3], 3, 0, .01);
         if (r.x > 240 && r.y > 450 && r.y < 700) {
-          if (seg(r, TABLE[0], TABLE[1], TABLE[2], TABLE[3], 5, 45, .05)) r.quiet = 0;
+          if (r.size > 1 && seg(r, TABLE[0], TABLE[1], TABLE[2], TABLE[3], 5, 45, .05)) r.quiet = 0;
           seg(r, CHEEK[0], CHEEK[1], CHEEK[2], CHEEK[3], 3, 0, .01);
           if (seg(r, CH[0], CH[1], CH[2], CH[3], 5, Math.sign(CH[2] - CH[0]) * 40, .04)) r.quiet = 0;
         }
@@ -290,7 +290,7 @@ var Sim = (() => {
 
   function workers(s) {
     const n = Math.min(12, s.lv.robos);
-    while (s.robos.length < n) { const i = s.robos.length; s.robos.push({ i, cls: X.CLASS[i % 4], name: X.NAMES[i], x: SELLX + 14 + i * 17, dir: 1, st: 'procurar', rock: null, extra: null, step: 0, moving: false, lift: 0, trips: 0, tired: 0, party: 0 }); }
+    while (s.robos.length < n) { const i = s.robos.length; s.robos.push({ i, cls: X.CLASS[i % 4], name: X.NAMES[i], x: SELLX + 14 + i * 17, dir: 1, st: 'procurar', rock: null, extra: [], step: 0, moving: false, lift: 0, trips: 0, tired: 0, party: 0 }); }
     for (const w of s.robos) {
       w.moving = false; w.tired -= STEP;
       if (w.party > 0) { w.party -= STEP; continue; } // comemorando
@@ -305,12 +305,14 @@ var Sim = (() => {
         if (!s.rocks.includes(w.rock)) { w.rock = null; w.st = 'procurar'; continue; }
         if (go(Math.max(SELLX, w.rock.x))) {
           w.rock.held = w; w.fx = w.rock.x; w.fy = w.rock.y; w.lift = 0; w.st = 'pegar';
-          if (w.cls.two) { const b = s.rocks.find(r => free(r) && Math.abs(r.x - w.x) < 40); if (b) { b.tag = b.held = w; w.extra = b; } } // o forte leva dois
+          // quantos leva por viagem: 1, 2 com placas (nível 5), 3 de elite (nível 10); o forte leva um a mais
+          const more = Math.min(2, Math.floor(s.lv.robos / 5)) + (w.cls.two ? 1 : 0);
+          for (const b of s.rocks) { if (w.extra.length >= more) break; if (free(b) && Math.abs(b.x - w.x) < 48) { b.tag = b.held = w; w.extra.push(b); } }
         }
       } else if (w.st === 'pegar') {
         w.lift = Math.min(1, w.lift + STEP / .22); if (w.lift >= 1) { w.st = 'levar'; if (w.rock.kind > 3) w.party = .7; }
       } else if (go(SELLX)) {
-        for (const r of [w.rock, w.extra]) {
+        for (const r of [w.rock, ...w.extra]) {
           if (!r) continue;
           const v = value(s, r) * (X.on(s, 'ouro') ? 3 : X.on(s, 'filao') ? 2 : 1), gem = r.kind > 3; s.avg += (Math.min(v, s.avg * 6) - s.avg) * .05;
           s.rocks.splice(s.rocks.indexOf(r), 1); X.find(s, X.KIND[r.kind]); if (r.perfect) X.find(s, 'm-perfeita');
@@ -320,10 +322,10 @@ var Sim = (() => {
           if (gem) w.party = .8;
         }
         if (w.cls.nose && Math.random() < .012) { X.find(s, ['f-concha', 'f-dente', 'f-pegada', 'f-osso'][Math.floor(rnd(0, 4))]); w.party = 1.2; }
-        w.rock = w.extra = null; w.st = 'procurar'; if (++w.trips % 18 === 0) w.tired = 5;
+        w.rock = null; w.extra = []; w.st = 'procurar'; if (++w.trips % 18 === 0) w.tired = 5;
       }
-      [w.rock, w.extra].forEach((r, q) => {
-        if (!r || !r.held) return; const k = w.lift * (2 - w.lift), ty = FLOOR - 33 - r.r - (q ? 16 : 0);
+      [w.rock, ...w.extra].forEach((r, q) => {
+        if (!r || !r.held) return; const k = w.lift * (2 - w.lift), ty = FLOOR - 33 - r.r - q * 15;
         r.x = w.fx + (w.x - w.fx) * k; r.y = w.fy + (ty - w.fy) * k; r.vx = r.vy = 0;
       });
     }

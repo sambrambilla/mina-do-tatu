@@ -67,6 +67,8 @@ header .sp{flex:1}
 <div id="tags"></div>
 <p id="hint">Quando a barra da comporta encher, toque em qualquer lugar para abrir</p>
 <style>
+.claro.noite .t em,.claro.noite #chance{background:#F4F1E8;padding:0 3px;border-radius:2px}
+#sum{white-space:pre-line}#box{max-height:calc(100% - 24px);overflow-y:auto}
 #chance{position:absolute;left:24px;top:211px;font-size:12px;color:var(--dim);pointer-events:none}
 #hint{position:absolute;left:24px;top:596px;width:176px;margin:0;font-size:13px;text-align:center;pointer-events:none}
 #ov{position:absolute;inset:0;display:grid;place-items:center;background:rgba(11,11,11,.8)}.claro #ov{background:rgba(244,241,232,.82)}
@@ -86,13 +88,29 @@ header .sp{flex:1}
 </style>
 <div id="prog" role="dialog" aria-modal="true" aria-label="Código de progresso" hidden><h2>Progresso</h2><p id="pm"></p><textarea id="pc" aria-label="Código" spellcheck="false" autocapitalize="off"></textarea><button id="pcopy">Copiar meu código</button><button id="pload">Carregar código colado</button><button id="pback">Voltar</button></div>
 <div id="mus" role="dialog" aria-modal="true" aria-label="Museu" hidden><h2>Museu da mina</h2><p id="mt"></p><div id="ml"></div><button id="mx">Voltar para a mina</button></div>
-<div id="ov" hidden><div id="box" role="dialog" aria-modal="true" aria-labelledby="ot"><h2 id="ot"></h2><p id="sum"></p><button id="keep">Continuar</button><div class="two"><button id="fx">Sons</button><button id="mu">Música</button></div><div class="two"><button id="theme">Tema claro</button><button id="carry">Progresso</button></div><button id="again">Recomeçar do zero</button></div></div>
+<div id="ov" hidden><div id="box" role="dialog" aria-modal="true" aria-labelledby="ot"><h2 id="ot"></h2><p id="sum"></p><button id="keep">Continuar</button><div class="two"><button id="fx">Sons</button><button id="mu">Música</button></div><div class="two"><button id="theme">Tema claro</button><button id="carry">Progresso</button></div><button id="upd">Procurar atualização</button><button id="again">Recomeçar do zero</button></div></div>
 </div>
 <script src="extras.js"></script>
 <script src="sim.js"></script>
 <script src="draw.js"></script>
 <script src="sound.js"></script>
 <script src="ui.js"></script>
+<script>
+// Atualizar pela engrenagem: baixa tudo de novo e só recarrega se algum arquivo mudou. O progresso fica no aparelho.
+{ const b = document.getElementById('upd'), base = b.textContent; let t;
+  const say = (m, back) => { b.textContent = m; clearTimeout(t); if (back) t = setTimeout(() => { b.textContent = base; b.disabled = false; }, 2600); };
+  b.onclick = async () => {
+    b.disabled = true; say('Procurando…');
+    const files = ['./', 'extras.js', 'sim.js', 'draw.js', 'sound.js', 'ui.js'];
+    try {
+      const old = await Promise.all(files.map(async f => { const r = window.caches && await caches.match(f); return r ? r.text() : null; }));
+      const now = await Promise.all(files.map(async f => { const r = await fetch(f, { cache: 'reload', signal: AbortSignal.timeout(15000) }); if (!r.ok) throw 0; return r.text(); }));
+      if (now.every((x, i) => x === old[i])) return say('Já está na versão mais nova', true);
+      say('Atualizando…'); dispatchEvent(new Event('pagehide')); setTimeout(() => location.reload(), 500);
+    } catch (e) { say('Sem internet. Tente de novo depois.', true); }
+  };
+}
+</script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>

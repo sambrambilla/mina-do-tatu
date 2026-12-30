@@ -74,13 +74,15 @@
   for (const [id, k] of [['fx', 'fx'], ['mu', 'music']]) $(id).onclick = () => { Sound.set[k] = !Sound.set[k]; try { localStorage.setItem('mina-som', JSON.stringify(Sound.set)); } catch (e) {} Sound.levels(); soundLabels(); };
   soundLabels(); for (const n of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(n, Sound.unlock, true);
   document.addEventListener('visibilitychange', () => Sound.sleep(document.hidden));
-  $('gear').onclick = () => dialog('Pausa', 'Toque em qualquer lugar para abrir a comporta quando a barra dela encher. O contrapeso da roldana dá um puxão: abre na hora e solta pedras a mais. No nível 10, a segunda comporta abre sozinha. Leve as peças ao nível 20, e os tatus ao 12, para passar de fase. Também dá para tocar em: martelo da esteira, mola do canto, calha e roda com círculo tracejado, baú, bônus e pedra gigante. Descobertas novas vão para o museu, no losango do topo.');
+  const brief = p => { const n = Sim.X.news(p); return n.length === 1 ? `${n[0][0]}. ${n[0][1]}` : n.map(q => `${q[0]}: ${q[2]}.`).join(' '); };
+  $('gear').onclick = () => { const n = brief(s.phase); dialog('Pausa', `${n ? `Nesta fase: ${n}\n\n` : ''}Toque em qualquer lugar para abrir a comporta. Leve as peças ao nível 20, e os tatus ao ${Sim.top(s, 'robos')}, para passar de fase. Também dá para tocar em: contrapeso, martelo, mola, calha, roda, baú, bônus e pedra gigante.`); };
 
   function size() {
     const e = getComputedStyle($('safe')), T = parseFloat(e.paddingTop) || 0, B = parseFloat(e.paddingBottom) || 0, H = innerHeight - T - B * .5; // área livre do iPhone
     scale = Math.min(innerWidth / 390, H / 844); if (!(scale > 0)) return;
     $('game').style.transform = `translate(${(innerWidth - 390 * scale) / 2}px,${T + (H - 844 * scale) / 2}px) scale(${scale})`;
     Draw.resize($('cv'), scale, Sim.PHASES[s.phase].world, s.phase);
+    document.body.classList.toggle('noite', Sim.X.twist(s, 'l'));
     document.body.style.background = Draw.ground(Sim.PHASES[s.phase].world);
   }
   function loop(n) {
@@ -93,10 +95,10 @@
     Sound.tick(Sim.PHASES[s.phase].world); requestAnimationFrame(loop);
   }
   function finish() {
-    const n = Sim.PHASES[s.phase + 1];
+    const n = Sim.PHASES[s.phase + 1], nova = n ? brief(s.phase + 1) : '';
     if (!n) return dialog('Mina completa', 'Todas as peças no máximo, nas 25 fases da Mina do Tatu.', 'Continuar cavando');
     const w = Sim.WORLDS[n.world], novo = n.world !== Sim.PHASES[s.phase].world;
-    dialog('Fase concluída', `${novo ? `Você chegou a um mundo novo: ${w}. ` : ''}Esta mina deu tudo o que tinha. Na próxima, as peças recomeçam do nível 1, com preços maiores e pedras que valem mais.`, `Ir para a fase ${s.phase + 2}`);
+    dialog('Fase concluída', `${novo ? `Você chegou a um mundo novo: ${w}. ` : ''}Esta mina deu tudo o que tinha. Na próxima, as peças recomeçam do nível 1, com preços maiores e pedras que valem mais.${nova ? '\n\nNa próxima: ' + nova : ''}`, `Ir para a fase ${s.phase + 2}`);
   }
   function start(data) {
     if (!data || !data.lv) try { data = JSON.parse(localStorage.getItem(KEY)); } catch (e) { data = null; }

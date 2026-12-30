@@ -16,7 +16,9 @@ var Sim = (() => {
     'p', 'pr', 'rv', 'rve', 'rveg', 'i', 'ic', 'icp', 'icpg', 'icpge',
     'c', 'cv', 'cvr', 'cvrp', 'cvrpg'].map((obs, i) => ({ obs, world: Math.floor(i / 5) }));
   // nível máximo de cada peça na fase: sobe um pouco a cada fase. Todas no máximo = fase concluída.
-  const top = (s, k) => k === 'robos' ? 12 : 20;
+  // tatus: 12 até a fase 5 e, dali em diante, mais um a cada duas fases, até 20 na fase 20
+  const herd = phase => Math.max(12, Math.min(20, 12 + Math.round((phase - 4) * 8 / 15)));
+  const top = (s, k) => k === 'robos' ? herd(s.phase) : 20;
   // cada fase é uma mina nova: tudo custa e rende mais
   const PRICE = 1.35, GAIN = 1.35;
   const price = (s, k, lv) => Math.round(PARTS[k].base * PARTS[k].grow ** (lv - 1) * (1 + (lv - 1) * .05) * PRICE ** s.phase / 5) * 5;
@@ -41,7 +43,9 @@ var Sim = (() => {
   const BELT = { x0: 34, x1: 254, y: 442 };
   // obstáculos fixos: x1,y1,x2,y2. A passagem estreita usa a rampa e o batente.
   const SOLID = { r: [[16, 336, 66, 374]], e: [[16, 336, 66, 374], [146, 366, 124, 378]], p: [[292, 254, 326, 246]], i: [[252, 690, 206, 712]], c: [[204, 366, 204, 386]] };
-  const solids = s => { const out = []; const big = narrow(s); for (const o of PHASES[s.phase].obs) if (SOLID[o] && !(big && 'epc'.includes(o))) for (const g of SOLID[o]) if (!out.includes(g) && !(o === 'r' && has(s, 'e'))) out.push(g); return out; };
+  const solids = s => { const out = []; const big = narrow(s); for (const o of PHASES[s.phase].obs) if (SOLID[o] && !(big && 'epc'.includes(o))) for (const g of SOLID[o]) if (!out.includes(g) && !cleared(s, g)) out.push(g); return out; };
+  // a evolução abre a passagem: a aba da parede sai com o varredor no 15, a da comporta sai com a comporta no 15
+  const cleared = (s, g) => g[0] === 16 && s.lv.varredor >= 15 || g[0] === 146 && s.lv.comporta >= 15;
   const narrow = s => s.rocks.some(r => r.size === 3 && r.y < 450); // a gigante recolhe batente, prateleira e parede
   // moedor: cilindros deitados e inclinados, x1,y1,x2,y2 (raio 13)
   // bateria de pilões: hastes em pé que socam a pedra sobre a mesa inclinada. A calha de baixo muda por fase.
@@ -78,22 +82,22 @@ var Sim = (() => {
     };
     X.init(s); s.pay = v => earn(s, v);
     if (save && save.lv) {
-      if (save.museum) s.museum = { ...save.museum }; if (save.goal) s.goal = { ...save.goal }; s.goals = save.goals || 0;
+      if (save.museum) s.museum = { ...save.museum }; if (save.goal) s.goal = { ...save.goal }; s.goals = save.goals || 0; if (save.fz) for (const k of ['parts', 'boss', 'won']) s.fz[k] = +save.fz[k] || 0;
       for (const k of ['phase', 'money', 'earned', 'gems', 'buys']) if (k in save) s[k] = save[k];
       for (const k in s.lv) if (save.lv[k]) s.lv[k] = save.lv[k];
-      for (const k in s.lv) s.lv[k] = Math.min(s.lv[k], k === 'robos' ? 12 : 20);
       s.phase = Math.min(s.phase, PHASES.length - 1);
+      for (const k in s.lv) s.lv[k] = Math.min(s.lv[k], top(s, k));
     }
     for (let i = 0; i < 4; i++) addRock(s, 190 + i * 40, 300 - i * 4, 2); // já começa com pilha
     return s;
   }
-  const dump = s => ({ phase: s.phase, money: s.money, earned: s.earned, gems: s.gems, buys: s.buys, done: s.done, lv: { ...s.lv }, museum: { ...s.museum }, goal: { ...s.goal }, goals: s.goals });
+  const dump = s => ({ phase: s.phase, money: s.money, earned: s.earned, gems: s.gems, buys: s.buys, done: s.done, lv: { ...s.lv }, museum: { ...s.museum }, goal: { ...s.goal }, goals: s.goals, fz: { parts: s.fz.parts, boss: s.fz.boss, won: s.fz.won } });
 
   const stat = {
     // cada peça tem o seu relógio; nenhuma espera a outra
     every: s => Math.max(.5, 2 * .94 ** (s.lv.funil - 1)),
     wait: s => Math.max(.8, 4 * .92 ** (s.lv.comporta - 1)),
-    auto: s => 2 + 3 * stat.wait(s), // segunda comporta (nível 10): abre sozinha, com metade do lote
+    auto: s => Math.max(3.5, 5 - .15 * (s.lv.comporta - 10)), autoBatch: s => 5 + Math.floor(Math.max(0, s.lv.comporta - 10) * .3), // segunda comporta (nível 10): abre sozinha; 5 s e 5 pedras, até 3,5 s e 8 pedras no 20
     batch: s => 3 + Math.floor(s.lv.comporta / 2),
     drops: s => 1 + Math.min(3, Math.floor(s.lv.funil / 5)),
     cap: s => Math.min(16, 11 + s.lv.comporta), // o que cabe de verdade na rampa
@@ -112,9 +116,9 @@ var Sim = (() => {
   // fragmento vale metade do tipo, arredondado para baixo, mínimo 1
   function nextPhase(s) {
     if (s.phase >= PHASES.length - 1) return false;
-    s.phase++; for (const k in s.lv) s.lv[k] = 1; s.rocks = []; s.robos = []; s.ghosts = []; s.queue = []; s.gateT = 1.5; s.open = false; s.autoT = 0; s.avg = 3 * GAIN ** s.phase; for (let i = 0; i < 4; i++) addRock(s, 190 + i * 40, 300 - i * 4, 2); s.done = false; s.bonus = null; s.ev = null; s.chest = null; s.giant = undefined; s.flip = false; return true;
+    s.phase++; s.fz = X.fresh(); for (const k in s.lv) s.lv[k] = 1; s.rocks = []; s.robos = []; s.ghosts = []; s.queue = []; s.gateT = 1.5; s.open = false; s.autoT = 0; s.avg = 3 * GAIN ** s.phase; for (let i = 0; i < 4; i++) addRock(s, 190 + i * 40, 300 - i * 4, 2); s.done = false; s.bonus = null; s.ev = null; s.chest = null; s.giant = undefined; s.flip = false; return true;
   }
-  const value = (s, r) => (r.size ? WORTH[r.kind] : Math.max(1, WORTH[r.kind] >> 1)) * stat.bite(s) * stat.mult(s) * GAIN ** s.phase * (r.perfect ? 5 : 1);
+  const value = (s, r) => (r.size ? WORTH[r.kind] : Math.max(1, WORTH[r.kind] >> 1)) * stat.bite(s) * stat.mult(s) * GAIN ** s.phase * (r.perfect ? 5 : 1) * X.worth(s, r);
   const found = s => GEMS.filter(g => s.lv.preciosas >= g.at).length;
   // as descobertas mais novas são mais raras
   const pick = s => { if (Math.random() >= stat.gem(s)) return pickKind(); let i = 0; const n = found(s); while (i < n - 1 && Math.random() < .5) i++; return 4 + i; };
@@ -132,7 +136,7 @@ var Sim = (() => {
 
   /* quebra em pedaços: n = quantos médios (o que falta vira fragmento) */
   function split(s, r, mids) {
-    const i = s.rocks.indexOf(r); if (i < 0) return; s.rocks.splice(i, 1); X.count1(s, 'quebra');
+    const i = s.rocks.indexOf(r); if (i < 0) return; s.rocks.splice(i, 1); X.count1(s, 'quebra'); X.broke(s, r);
     if (r.size === 3) { // gigante: cada tipo solta uma coisa
       const t = r.giant, out = [[9, 9, 9, 9, 9, 9], [4, 4, 5, 6, 0, 0], [2, 2, 2, 2, 2, 2, 2], [1, 1, 1, 1, 1, 1]][t];
       out.forEach((kind, k) => { const a = k / out.length * Math.PI * 2; addRock(s, r.x + Math.cos(a) * 14, r.y + Math.sin(a) * 12, 1, { vx: Math.cos(a) * 130, vy: Math.sin(a) * 90 - 60, kind, bit: 15 }); });
@@ -141,13 +145,13 @@ var Sim = (() => {
       const v = s.avg * 6; s.events.push({ e: 'bonus', x: r.x, y: r.y, v }); earn(s, v); return;
     }
     const list = mids === 3 ? [1, 1, 1] : [1, 1, 0];
-    list.forEach((size, k) => { const d = [-1, 1, 0][k]; addRock(s, r.x + d * 11, r.y - (k === 2 ? 12 : 0), size, { vx: d * rnd(60, 110) + rnd(-15, 15), vy: -rnd(40, 100), kind: r.kind, bit: 15 }); });
+    list.forEach((size, k) => { const d = [-1, 1, 0][k]; addRock(s, r.x + d * 11, r.y - (k === 2 ? 12 : 0), size, { vx: d * rnd(60, 110) + rnd(-15, 15), vy: -rnd(40, 100), kind: r.kind, bit: 15, ...(r.hot === undefined ? 0 : { hot: r.hot, past: 1 }) }); });
   }
   /* o que os acontecimentos e as peças tocáveis podem pedir à simulação */
   const api = s => {
     const c = chute(s);
     return { world: PHASES[s.phase].world, wheel: has(s, 'g') ? WHEEL : null, chute: [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2],
-      rock: (x, y, size, o) => addRock(s, x, y, size, o),
+      rock: (x, y, size, o) => addRock(s, x, y, size, o), split: r => split(s, r, 2),
       hammer: () => { for (const r of s.rocks.slice()) if (r.size > 1 && Math.abs(r.x - X.HAMMER.x) < 30 && r.y > 370 && r.y < 436) { if (r.size === 3) { r.dmg = (r.dmg || 0) + .15; r.shrink = .12; if (r.dmg >= 1) split(s, r); } else split(s, r, 3); s.events.push({ e: 'bite', x: r.x, y: r.y - r.r }); } } };
   };
   const stock = s => (s.inBin || 0) + s.queue.length;
@@ -289,12 +293,12 @@ var Sim = (() => {
   }
 
   function workers(s) {
-    const n = Math.min(12, s.lv.robos);
-    while (s.robos.length < n) { const i = s.robos.length; s.robos.push({ i, cls: X.CLASS[i % 4], name: X.NAMES[i], x: SELLX + 14 + i * 17, dir: 1, st: 'procurar', rock: null, extra: [], step: 0, moving: false, lift: 0, trips: 0, tired: 0, party: 0 }); }
+    const n = Math.min(20, s.lv.robos), gap = Math.min(17, 200 / Math.max(1, n - 1));
+    while (s.robos.length < n) { const i = s.robos.length; s.robos.push({ i, cls: X.CLASS[i % 4], name: X.NAMES[i], x: SELLX + 14 + i * gap, dir: 1, st: 'procurar', rock: null, extra: [], step: 0, moving: false, lift: 0, trips: 0, tired: 0, party: 0 }); }
     for (const w of s.robos) {
       w.moving = false; w.tired -= STEP;
       if (w.party > 0) { w.party -= STEP; continue; } // comemorando
-      const sp = WALK * STEP * (w.st === 'levar' ? w.cls.load : w.cls.walk) * (w.tired > 0 ? .55 : 1), home = SELLX + 14 + w.i * 17;
+      const sp = WALK * STEP * (w.st === 'levar' ? w.cls.load : w.cls.walk) * (w.tired > 0 ? .55 : 1), home = SELLX + 14 + w.i * gap;
       const go = x => { const d = x - w.x; if (Math.abs(d) <= sp) { w.x = x; return true; } w.dir = Math.sign(d); w.x += w.dir * sp; w.step += sp; w.moving = true; return false; };
       const free = r => !(r.tag || r.held || r.size > 1 || r.y < 690 || Math.abs(r.vy) > 60);
       if (w.st === 'procurar') {
@@ -332,7 +336,7 @@ var Sim = (() => {
   }
 
   function tick(s) {
-    if (!s.done && progress(s).full) { s.done = true; s.events.push({ e: 'done' }); }
+    if (!s.done && progress(s).full && X.cleared(s)) { s.done = true; s.events.push({ e: 'done' }); }
     s.t += STEP; s.spin = (s.spin || 0) + STEP * WHEEL.w * s.wind; X.tick(s, STEP, api(s));
     s.feed -= STEP; s.queueT -= STEP; s.cool -= STEP; s.bonusT -= STEP;
     if ((s.comboT -= STEP) <= 0) { s.combo = 0; s.comboId = 0; }
@@ -348,7 +352,7 @@ var Sim = (() => {
     }
     if (s.queue.length && s.queueT <= 0 && n < stat.cap(s) && !high) {
       const kind = s.queue.shift(); const twin = s.lv.funil >= 10 && s.ids % 2;
-      addRock(s, (twin ? 290 : 316) + rnd(-3, 3), 220, kind > 3 ? 1 : 2, { vx: rnd(-28, 28), vy: 40, kind }); s.queueT = .12; s.events.push({ e: 'drop' });
+      X.mark(s, addRock(s, (twin ? 290 : 316) + rnd(-3, 3), 220, kind > 3 ? 1 : 2, { vx: rnd(-28, 28), vy: 40, kind })); s.queueT = .12; s.events.push({ e: 'drop' });
     }
     // funil: relógio próprio; o nível dá o intervalo e quantas pedras saem
     // com a rampa cheia ele fica pronto e espera; assim que abre espaço, solta só o que cabe
@@ -356,11 +360,11 @@ var Sim = (() => {
     if (s.autoT === 0 && stock(s) < stat.cap(s)) { for (let i = stat.drops(s); i-- && stock(s) < stat.cap(s);) s.queue.push(pick(s)); s.autoT = stat.every(s); }
     // comporta: solta um lote, fecha e recarrega. Só abre no toque.
     for (const r of s.rocks) if (!r.past && r.x < GATE.x - 4 && r.y < 420) { r.past = 1; s.left--; }
-    s.pull -= STEP;
+    s.pull -= STEP; if (s.lv.comporta >= 10) s.auto2 = Math.max(0, s.auto2 - STEP);
     if (s.gateT > 0 && (!s.open || s.self) && (s.gateT -= STEP) <= 0) s.events.push({ e: 'ready' });
     if (s.open) { s.openT -= STEP; if (s.left <= 0 || s.openT <= 0) { s.open = false; if (!s.self) s.gateT = stat.wait(s); s.self = false; } }
-    else if (s.lv.comporta >= 10 && (s.auto2 -= STEP) <= 0 && n > 0 && !packed(s)) { // a segunda abre sozinha e não gasta a recarga do jogador
-      s.auto2 = stat.auto(s); s.open = s.self = true; s.left = Math.ceil(stat.batch(s) / 2); s.openT = 2; s.events.push({ e: 'auto' });
+    else if (s.lv.comporta >= 10 && s.auto2 <= 0 && n > 0 && !packed(s)) { // a segunda abre sozinha e não gasta a recarga do jogador
+      s.auto2 = stat.auto(s); s.open = s.self = true; s.left = stat.autoBatch(s); s.openT = 2.4; s.events.push({ e: 'auto' });
     }
     s.gate += ((s.open ? 1 : 0) - s.gate) * .2;
     s.belt = X.on(s, 'trava') ? 0 : stat.belt(s); s.roll = (s.roll || 0) + s.belt * STEP;
@@ -389,6 +393,6 @@ var Sim = (() => {
   }
   function advance(s, dt) { s.acc = Math.min(.1, s.acc + dt); while (s.acc >= STEP) { tick(s); s.acc -= STEP; } }
 
-  return { create, dump, advance, tick, tap, openGate, stock, buy, stat, GEMS, found, pestles, beat, chute, TABLE, GRATE, LID, CHEEK, PARTS, PHASES, BIN, GATE, BELT, WORLDS, solids, has, nextPhase, top, progress, pegs, X, WEIGHTS, HOOK, weight, WHEEL, ARM, FLOOR, RAD };
+  return { herd, create, dump, advance, tick, tap, openGate, stock, buy, stat, GEMS, found, pestles, beat, chute, TABLE, GRATE, LID, CHEEK, PARTS, PHASES, BIN, GATE, BELT, WORLDS, solids, has, nextPhase, top, progress, pegs, X, WEIGHTS, HOOK, weight, WHEEL, ARM, FLOOR, RAD };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

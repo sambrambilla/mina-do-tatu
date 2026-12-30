@@ -104,6 +104,44 @@ var Draw = (() => {
     g.strokeStyle = DIM; g.lineWidth = 1.1; for (let x = -4; x < 390; x += 9) line(g, x, S.FLOOR + 9, x + 6, S.FLOOR + 3);
   }
 
+  /* bloco antigo, cristal que se liga e pedra em brasa */
+  function special(r) {
+    c.save(); c.translate(r.x, r.y);
+    if (r.hot > 0) { const g = c.createRadialGradient(0, 0, r.r * .3, 0, 0, r.r * 1.9); g.addColorStop(0, `rgba(255,120,40,${.75 * r.hot})`); g.addColorStop(1, 'rgba(255,90,30,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, r.r * 1.9, 0, T); c.fill(); c.rotate(r.a); c.strokeStyle = `rgba(255,214,120,${r.hot})`; c.lineWidth = 2; line(c, -r.r * .5, -r.r * .2, 0, r.r * .1, r.r * .15, r.r * .55); line(c, 0, r.r * .1, r.r * .5, -r.r * .35); }
+    if (r.glue) { c.rotate(r.a); c.fillStyle = 'rgba(80,190,235,.55)'; c.strokeStyle = INK; c.lineWidth = 1.4; for (let i = 0; i < 5; i++) { poly(c, -4, -r.r * .45, 0, -r.r * 1.12, 4, -r.r * .45); c.rotate(T / 5); } }
+    if (r.relic) { const q = r.r * .84; c.rotate(r.a); c.fillStyle = '#C9A86A'; c.strokeStyle = INK; c.lineWidth = 1.8; box(c, -q, -q, q * 2, q * 2, 3); c.strokeStyle = '#4A3517'; c.lineWidth = 2; c.beginPath(); for (let a = 0; a < 9; a += .4) c.lineTo(Math.cos(a) * a * .95, Math.sin(a) * a * .95); c.stroke(); }
+    c.restore();
+  }
+  const NIGHT = document.createElement('canvas'); NIGHT.width = 195; NIGHT.height = 422;
+  /* novidades da fase: ligações dos cristais, escuro, lanternas, partes da relíquia e o chefe */
+  function boss(s) {
+    const X = S.X, f = s.fz, b = X.BOSS; if (!X.twist(s, 'b') || f.won) return;
+    const p = f.awake ? 1 - f.boss / b.hp : 0, j = f.hurt > 0 && !calm ? Math.sin(roll * 70) * 2.5 : 0, br = calm ? 0 : Math.sin(roll * (f.awake ? 5 : 1.6)) * 1.5; c.save(); c.translate(b.x + j, b.y);
+    c.fillStyle = BODY; c.strokeStyle = INK; c.lineWidth = 2; const r = b.r; poly(c, -r, r * .35, -r * .9, -r * .45, -r * .35, -r - br, r * .45, -r * .95 - br, r * .95, -r * .3, r, r * .45, r * .5, r * .9, -r * .55, r * .92);
+    c.strokeStyle = DIM; c.lineWidth = 1.2; for (let i = 0; i < 5; i++) line(c, r * .3 + i * 6 - 6, r * .8, r * .55 + i * 6 - 6, r * .5);
+    c.strokeStyle = INK; c.lineWidth = 2.4; c.lineCap = 'round';
+    if (f.awake) { line(c, -24, -17, -8, -10); line(c, 24, -17, 8, -10); c.fillStyle = '#FF6B35'; dot(c, -14, -4, 4.5); dot(c, 14, -4, 4.5); c.fillStyle = INK; c.lineWidth = 1.6; c.fillStyle = PAPER; poly(c, -16, 12, -9, 16, -3, 12, 3, 16, 9, 12, 16, 16, 14, 24, -14, 24); }
+    else { line(c, -20, -4, -8, -4); line(c, 8, -4, 20, -4); line(c, -7, 15, 7, 15); c.fillStyle = DIM; c.font = '700 13px ' + FONT; c.textAlign = 'left'; const u = calm ? .3 : (roll * .4) % 1; c.fillText('z', r * .7 + u * 8, -r - u * 14); }
+    c.strokeStyle = INK; c.lineWidth = 2; const K = [[-34, -12, -22, -4, -26, 10, -16, 22], [6, -38, 2, -24, 12, -16], [36, 6, 24, 10, 20, 24, 8, 32], [-10, -38, -16, -26, -8, -18]]; for (let i = 0; i < Math.floor(p * 5) && i < 4; i++) line(c, ...K[i]);
+    if (f.awake) { c.fillStyle = PAPER; c.lineWidth = 1.6; box(c, -36, -r - 17, 72, 8, 1); c.fillStyle = '#D8344A'; solid(c, -34.5, -r - 15.5, 69 * (f.boss / b.hp), 5, 0); }
+    c.restore();
+  }
+  function links(s) {
+    if (!S.X.twist(s, 'c')) return; const L = s.rocks.filter(r => r.glue && !r.held); c.strokeStyle = '#50BEEB'; c.lineWidth = 3; c.globalAlpha = calm ? .8 : .65 + .3 * Math.sin(roll * 5);
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (S.X.linked(L[i], L[j])) line(c, L[i].x, L[i].y, L[j].x, L[j].y); c.globalAlpha = 1;
+  }
+  function overlay(s) {
+    const X = S.X, f = s.fz;
+    if (X.twist(s, 'l')) {
+      const g = NIGHT.getContext('2d'), hole = (x, y, r, a) => { const q = g.createRadialGradient(x, y, r * .25, x, y, r); q.addColorStop(0, `rgba(0,0,0,${a})`); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.beginPath(); g.arc(x, y, r, 0, T); g.fill(); };
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, 195, 422); g.scale(.5, .5); { const a = PAPER === '#0B0B0B' ? .74 : .5, q = g.createLinearGradient(0, 112, 0, 165); q.addColorStop(0, 'rgba(4,8,18,0)'); q.addColorStop(1, `rgba(4,8,18,${a})`); g.fillStyle = q; } g.fillRect(0, 112, 390, 732); g.globalCompositeOperation = 'destination-out';
+      X.LAMPS.forEach(([x, y], i) => { const t = f.lamps[i]; hole(x, y, t > 0 ? 190 * Math.min(1, .45 + t / 8) + (calm ? 0 : Math.sin(roll * 9 + i) * 3) : 34, t > 0 ? 1 : .6); }); for (const w of s.robos) hole(w.x + 14 * w.dir, 772, 30, .5);
+      c.drawImage(NIGHT, 0, 0, 390, 844);
+      X.LAMPS.forEach(([x, y], i) => { const t = f.lamps[i]; c.save(); c.translate(x, y); c.strokeStyle = '#F1EFE8'; c.lineWidth = 1.6; line(c, 0, -22, 0, -13); c.fillStyle = t > 0 ? '#FFC94A' : '#23262E'; box(c, -8, -9, 16, 19, 3); c.fillStyle = '#5B6670'; box(c, -10, -13, 20, 5, 1); box(c, -10, 9, 20, 5, 1); if (t > 0) { c.fillStyle = '#FF6B35'; c.beginPath(); c.moveTo(0, -5); c.quadraticCurveTo(6, 3, 0, 7); c.quadraticCurveTo(-6, 3, 0, -5); c.fill(); c.lineWidth = 2; c.beginPath(); c.arc(0, 0, 19, -T / 4, -T / 4 + T * t / X.OIL); c.stroke(); } else { c.setLineDash([3, 4]); c.beginPath(); c.arc(0, 0, 19, 0, T); c.stroke(); } c.restore(); });
+    }
+    if (X.twist(s, 'r')) for (let i = 0; i < X.PARTS; i++) { const x = 33 + i * 20, on = i < f.parts; c.save(); c.translate(x, 236); c.lineWidth = 1.4; c.strokeStyle = on ? INK : DIM; c.fillStyle = '#C9A86A'; if (!on) c.setLineDash([2, 2]); c.beginPath(); c.moveTo(-7, 7); c.lineTo(-7, -4 - (i % 2) * 3); c.lineTo(0, -8); c.lineTo(7, -4 - (i % 2) * 3); c.lineTo(7, 7); c.closePath(); if (on) c.fill(); c.stroke(); c.restore(); }
+  }
+
   function stone(r, alpha = 1) {
     const s = sprites[r.kind][r.size][r.look], z = r.shrink > 0 ? .96 : 1;
     if (r.kind > 3 && !calm) { const u = (roll * .9 + r.id * .37) % 1, z2 = Math.max(0, 1 - Math.abs(u - .5) * 5) * 7; if (z2 > .5) { const x = r.x + r.r * .8, y = r.y - r.r * .9; c.strokeStyle = INK; c.lineWidth = 1.5; line(c, x - z2, y, x + z2, y); line(c, x, y - z2, x, y + z2); } }
@@ -112,6 +150,7 @@ var Draw = (() => {
     if (r.size === 3) { // gigante: cinta de pregos e a marca do tipo
       c.strokeStyle = INK; c.lineWidth = 1.6; c.beginPath(); c.arc(0, 0, r.r * .5, 0, T); c.stroke(); c.fillStyle = ['#E8B93A', '#CFF3FF', '#FF6B35', '#EDE5D4'][r.giant]; c.beginPath(); for (let i = 0; i < 5; i++) { const a = i / 5 * T; c.lineTo(Math.cos(a) * r.r * .36, Math.sin(a) * r.r * .36); } c.closePath(); c.fill(); c.stroke();
     }
+    if (r.relic || r.glue || r.hot > 0) { c.restore(); special(r); c.save(); c.globalAlpha = alpha; c.translate(r.x, r.y); c.rotate(r.a); }
     if (r.perfect) { c.strokeStyle = INK; c.lineWidth = 1.5; for (let i = 0; i < 8; i++) { c.rotate(T / 8); line(c, r.r + 4, 0, r.r + 8, 0); } }
     if (r.dmg > 0) { c.strokeStyle = PAPER; c.lineWidth = 2.200; const n = Math.min(3, 1 + Math.floor(r.dmg * 3)); for (let i = 0; i < n; i++) { c.rotate(2.1); line(c, r.r * .1, 0, r.r * .4, r.r * .2, r.r * .6, -r.r * .1, r.r * .95, r.r * .05); } } // rachaduras
     c.restore();
@@ -132,7 +171,7 @@ var Draw = (() => {
     c.beginPath(); c.moveTo(-14, -7); c.bezierCurveTo(-16, -33, 13, -33, 14, -7); c.closePath(); c.fill(); c.stroke();
     c.lineWidth = 1.5; for (const x of [-8.5, -3.5, 1.5]) { c.beginPath(); c.moveTo(x, -8); c.quadraticCurveTo(x - 2, -17, x + 1, -25); c.stroke(); }
     c.lineWidth = 1.6; poly(c, 9, -20, 18, -19, 25, -11, 18, -8, 9, -8); c.fillStyle = INK;
-    if (w.rank > 0) { mat(w.rank === 1 ? 1 : 4); c.lineWidth = 1.3; for (const [x, y] of [[-9, -23], [-4, -26], [1.500, -26.500]]) poly(c, x - 3, y + 2, x, y - 5, x + 3, y + 2); c.beginPath(); c.moveTo(-14, -8); c.quadraticCurveTo(-14, -13, -13, -15); c.lineTo(12, -15); c.quadraticCurveTo(14, -12, 14, -8); c.closePath(); c.fill(); c.stroke(); c.fillStyle = c.strokeStyle = INK; c.lineWidth = 1.6; }
+    if (w.rank > 0) { if (w.rank > 3) crown(-4, -27, 7); mat([0, 1, 4, 3, 4][w.rank]); c.lineWidth = 1.3; for (const [x, y] of [[-9, -23], [-4, -26], [1.500, -26.500]]) poly(c, x - 3, y + 2, x, y - 5, x + 3, y + 2); c.beginPath(); c.moveTo(-14, -8); c.quadraticCurveTo(-14, -13, -13, -15); c.lineTo(12, -15); c.quadraticCurveTo(14, -12, 14, -8); c.closePath(); c.fill(); c.stroke(); c.fillStyle = c.strokeStyle = INK; c.lineWidth = 1.6; }
     if (party) { c.beginPath(); c.arc(16, -13, 3, Math.PI, 0); c.stroke(); } else if (w.tired > 0) line(c, 12, -14, 20, -14); else solid(c, 12, -17, 8, 4); // olho: alegre, cansado ou atento
     line(c, 8, -23, 9, -28); dot(c, 9, -29, 1.8);
     if (id === 'veloz') { c.lineWidth = 1.6; const f = w.moving && !calm ? Math.sin(w.step * .5) * 2 : 0; line(c, 8, -20, -2, -30 + f, -9, -28 - f); line(c, 8, -20, -1, -26, -8, -23 + f); }
@@ -152,6 +191,7 @@ var Draw = (() => {
       if (e.e === 'drop') move.funil = 1;
       if (e.e === 'lever') move.lever = 1;
       if (e.e === 'puxou') { move.peso = 1; for (let i = 0; i < 6; i++) fx.push({ x: 196, y: 226, vx: rnd(-90, 90), vy: rnd(-60, 40), l: .35, dot: i % 2 }); }
+      if (e.e === 'up' && s.lv[e.k] === 15 && (e.k === 'comporta' && S.has(s, 'e') || e.k === 'varredor' && (S.has(s, 'e') || S.has(s, 'r')))) notes.push({ a: 'Passagem aberta', b: 'as pedras descem melhor', l: 3 });
       if (e.e === 'up' && e.k === 'comporta' && s.lv.comporta % 5 === 0) { notes.push({ a: 'Novo contrapeso', b: S.WEIGHTS[S.weight(s)].name, l: 3 }); if (s.lv.comporta === 10) notes.push({ a: 'Segunda comporta', b: 'abre sozinha', l: 3 }); }
       if (e.e === 'ready') rings.push({ x: 150, y: 257, l: 1 });
       if (e.e === 'tap') chips(2);
@@ -173,6 +213,11 @@ var Draw = (() => {
       const shout = (s1, s2) => { notes.push({ a: s1, b: s2, l: 3 }); if (notes.length > 3) notes.shift(); };
       if (e.e === 'museu') shout('Nova no museu', e.name);
       if (e.e === 'chegou') shout('Atenção', e.name);
+      if (e.e === 'cadeia') { plus(e.x, e.y - 10, e.v, 1); chips(7, e.n % 2); rings.push({ x: e.x, y: e.y, l: 1 }); }
+      if (e.e === 'parte') { chips(8, 1); txt.push({ x: e.x, y: e.y - 20, s: `parte ${e.n} de ${S.X.PARTS}`, l: 1.6, z: 14 }); }
+      if (e.e === 'reliquia') shout('Relíquia completa', '+' + Math.round(e.v));
+      if (e.e === 'acordou') { shout('O Rochedo acordou', 'toque nele!'); quake = 1; }
+      if (e.e === 'venceu') shout('Rochedo vencido', '+' + Math.round(e.v));
       if (e.e === 'desafio') shout('Desafio cumprido', '+' + Math.round(e.v));
       if (e.e === 'sequencia') txt.push({ x: 150, y: 700, s: e.n + ' seguidas! +' + Math.round(e.v), l: 1.6, z: 13 });
       if (e.e === 'gigante') { slit = .15; for (let i = 0; i < 22; i++) fx.push({ x: e.x, y: e.y, vx: rnd(-260, 260), vy: rnd(-280, 40), l: .6, dot: i % 2 }); }
@@ -187,7 +232,7 @@ var Draw = (() => {
     const lv = s.lv, F = { a: form(lv.funil), g: form(lv.comporta), e: form(lv.esteira), v: form(lv.varredor), r: form(lv.rolos), p: form(lv.preciosas), c: form(lv.coletor), t: form(lv.robos) }, A = tier(lv.funil), G = tier(lv.comporta), E = tier(lv.esteira), R = tier(lv.rolos), C = tier(lv.coletor);
 
     for (const g of s.ghosts) stone(g.r, g.l);
-    for (const r of s.rocks) if (!r.held) stone(r);
+    boss(s); for (const r of s.rocks) if (!r.held) stone(r); links(s);
 
     // comporta: calha com escoras
     c.save(); c.translate(0, dip('comporta', 1)); machine();
@@ -350,6 +395,7 @@ var Draw = (() => {
     for (const w of s.robos) { w.rank = F.t; robot(w, lv.robos >= 10 ? 1.15 : 1); }
     for (const r of s.rocks) if (r.held) stone(r);
 
+    overlay(s);
     const bo = s.bonus; if (bo && (bo.l > 1.5 || bo.type === 2 || calm || Math.floor(bo.l * 6) % 2)) {
       c.save(); c.translate(bo.x, bo.y); c.strokeStyle = INK; c.lineWidth = 1.600; c.fillStyle = PAPER; ring(c, 0, 0, 19); line(c, -31, 0, -23, 0); line(c, 23, 0, 31, 0);
       if (bo.type === 1) { c.fillStyle = INK; dot(c, 0, 0, 11); c.strokeStyle = PAPER; line(c, 0, -6, 0, 6); } else { c.rotate(s.t); const q = sprites[3][1][0]; c.drawImage(q, -q.d / 2, -q.d / 2, q.d, q.d); } c.restore();

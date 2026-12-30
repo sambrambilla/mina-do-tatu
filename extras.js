@@ -35,7 +35,7 @@ var Extras = (() => {
   const CLASS = [
     { id: 'carregador', walk: 1, load: 1.6 }, { id: 'veloz', walk: 1.6, load: 1.35 },
     { id: 'forte', walk: .9, load: .95, two: true }, { id: 'garimpeiro', walk: 1.1, load: 1.1, nose: true }];
-  const NAMES = ['Bento', 'Zeca', 'Tonha', 'Garimpo', 'Chico', 'Faísca', 'Dora', 'Lampião', 'Juca', 'Pingo', 'Marreta', 'Pepita'];
+  const NAMES = ['Bento', 'Zeca', 'Tonha', 'Garimpo', 'Chico', 'Faísca', 'Dora', 'Lampião', 'Juca', 'Pingo', 'Marreta', 'Pepita', 'Rosa', 'Tião', 'Cuia', 'Ventania', 'Lola', 'Biriba', 'Jambo', 'Quirino'];
 
   // desafios opcionais, um de cada vez
   const GOALS = [
@@ -52,11 +52,57 @@ var Extras = (() => {
 
   const on = (s, k) => !!(s.ev && s.ev.k === k);
   function begin(s, k) { s.ev = { k, l: EVENTS[k].l, taps: 0 }; s.events.push({ e: 'evento', k }); }
-  const init = s => Object.assign(s, { ev: null, evT: rnd(25, 40), last: [], giantT: rnd(45, 70), museum: {}, goal: { i: 0, n: 0, l: 60 }, goals: 0, streak: 0, streakT: 0, flip: false, wind: 1, hammer: 0, hit: 0, spring: 0, sprung: 0, chest: null });
+  const init = s => Object.assign(s, { ev: null, evT: rnd(25, 40), last: [], giantT: rnd(45, 70), museum: {}, goal: { i: 0, n: 0, l: 60 }, goals: 0, streak: 0, streakT: 0, flip: false, wind: 1, hammer: 0, hit: 0, spring: 0, sprung: 0, chest: null, fz: fresh() });
+
+  /* novidades das fases: l lanternas, c cristais em cadeia, q pedra quente, r relíquia, b chefe.
+     Da 7 à 11 entra uma por fase; dali em diante elas se misturam. */
+  const TWISTS = ['', '', '', '', '', '', 'l', 'c', 'q', 'r', 'b', 'lc', 'cq', 'qr', 'rb', 'lq', 'cr', 'qb', 'lr', 'cb', 'lcq', 'cqr', 'lqr', 'lcr', 'lcqrb'];
+  const twist = (s, k) => (TWISTS[s.phase] || '').includes(k);
+  const NEWS = {
+    l: ['Mina no escuro', 'Toque nas quatro lanternas para acender. Cada uma acesa aumenta em 10% o valor das entregas, e o óleo dura 25 segundos.', 'toque nas lanternas para acender'],
+    c: ['Cristais em cadeia', 'Os cristais azuis se ligam uns aos outros. Quebre um e os ligados a ele estouram juntos, com bônus. Três toques também quebram.', 'quebre um e os ligados estouram'],
+    q: ['Pedra quente', 'Pedra em brasa vale até o dobro, mas esfria no caminho. Toque nela para esquentar de novo.', 'toque nela para reaquecer'],
+    r: ['Relíquia antiga', 'Blocos com desenhos guardam uma parte da relíquia. Junte cinco partes para ganhar um prêmio e tudo valer o dobro por um tempo.', 'junte cinco partes'],
+    b: ['O Rochedo', 'Ele dorme no fundo da mina e acorda quando todas as peças chegam ao máximo. Toque nele e quebre pedras para vencer e passar de fase.', 'acorda com tudo no máximo']
+  };
+  const news = phase => [...(TWISTS[phase] || '')].map(k => NEWS[k]);
+  const LAMPS = [[262, 262], [218, 500], [362, 548], [170, 664]], OIL = 25, HEAT = 35, PARTS = 5, BOSS = { x: 228, y: 648, r: 40, hp: 160 };
+  const fresh = () => ({ lamps: [0, 0, 0, 0], chain: [], parts: 0, relicT: 6, boss: 0, awake: false, hurt: 0, won: 0 });
+  const lit = s => twist(s, 'l') ? s.fz.lamps.filter(t => t > 0).length : 0;
+  // cada pedra que sai do funil pode ganhar uma novidade da fase
+  function mark(s, r) {
+    if (r.size !== 2) return;
+    if (twist(s, 'r') && s.fz.relicT <= 0) { r.relic = true; s.fz.relicT = 13; return; }
+    if (twist(s, 'c') && Math.random() < .55) { r.glue = true; r.kind = 0; } else if (twist(s, 'q') && Math.random() < .4) { r.hot = 1; r.kind = 2; }
+  }
+  const linked = (a, b) => a !== b && b.glue && !b.held && (a.x - b.x) ** 2 + (a.y - b.y) ** 2 < (a.r + b.r + 18) ** 2;
+  // uma pedra acabou de quebrar
+  function broke(s, r) {
+    hurt(s, 1);
+    if (r.relic) { s.fz.parts++; s.events.push({ e: 'parte', x: r.x, y: r.y, n: s.fz.parts });
+      if (s.fz.parts >= PARTS) { const v = s.avg * 30; s.fz.parts = 0; s.events.push({ e: 'reliquia', v }); s.pay(v); begin(s, 'filao'); find(s, 'r-' + Math.floor(rnd(0, 5))); } }
+    if (r.glue && !r.link) { // procura todas as ligadas, da mais perto para a mais longe
+      const seen = [r]; for (let i = 0; i < seen.length && seen.length < 7; i++) for (const q of s.rocks) if (seen.length < 7 && !seen.includes(q) && linked(seen[i], q)) seen.push(q);
+      seen.slice(1).forEach((q, i) => { q.link = i + 1; s.fz.chain.push({ r: q, t: .11 * (i + 1) }); });
+    }
+  }
+  const worth = (s, r) => (1 + .1 * lit(s)) * (1 + (r.hot > 0 ? r.hot : 0));
+  function hurt(s, n) {
+    const f = s.fz; if (!f.awake || f.boss <= 0) return; f.boss -= n; f.hurt = .15;
+    if (f.boss <= 0) { f.awake = false; f.won = 1; const v = s.avg * 40; s.events.push({ e: 'gigante', x: BOSS.x, y: BOSS.y, name: 'O Rochedo' }, { e: 'venceu', v }); s.pay(v); }
+  }
+  // a fase só termina depois do chefe, quando ela tem um
+  function cleared(s) { if (!twist(s, 'b') || s.fz.won) return true; if (!s.fz.awake) { s.fz.awake = true; s.fz.boss = s.fz.boss > 0 ? s.fz.boss : BOSS.hp; s.chest = null; s.events.push({ e: 'acordou' }); } return false; }
+  function twists(s, dt, api) {
+    const f = s.fz; f.relicT -= dt; f.hurt -= dt;
+    if (twist(s, 'l')) f.lamps = f.lamps.map(t => Math.max(0, t - dt));
+    if (twist(s, 'q')) for (const r of s.rocks) if (r.hot > 0 && (r.past || r.x < 150 || r.y > 360)) r.hot = Math.max(0, r.hot - dt / HEAT);
+    if (f.chain.length) f.chain = f.chain.filter(k => { if ((k.t -= dt) > 0) return true; if (s.rocks.includes(k.r) && !k.r.held) { const v = s.avg * .5 * k.r.link; s.events.push({ e: 'cadeia', x: k.r.x, y: k.r.y, n: k.r.link, v }); s.pay(v); api.split(k.r); } return false; });
+  }
 
   /* um passo do relógio; api traz o que a simulação sabe fazer */
   function tick(s, dt, api) {
-    if ((s.streakT -= dt) <= 0) s.streak = 0;
+    if ((s.streakT -= dt) <= 0) s.streak = 0; twists(s, dt, api);
     s.hammer -= dt; s.hit -= dt; s.spring -= dt; s.sprung -= dt;
     const g = GOALS[s.goal.i % GOALS.length]; if (g.l && (s.goal.l -= dt) <= 0) { s.goal.l = 60; s.goal.n = 0; }
     if (s.ev) {
@@ -70,7 +116,7 @@ var Extras = (() => {
     }
     if ((s.giantT -= dt) <= 0 && !s.rocks.some(r => r.size === 3)) { s.giantT = rnd(75, 120); s.giant = Math.floor(rnd(0, 4)); }
     // baú: aparece no chão, abre com 5 toques e vai embora se ninguém ligar
-    if (s.chest) { if ((s.chest.l -= dt) <= 0) s.chest = null; } else if (Math.random() < dt / 110) s.chest = { x: rnd(214, 236), y: 640, l: 14, taps: 0 };
+    if (s.chest) { if ((s.chest.l -= dt) <= 0) s.chest = null; } else if (!twist(s, 'b') && Math.random() < dt / 110) s.chest = { x: rnd(214, 236), y: 640, l: 14, taps: 0 };
   }
 
   /* toques nas peças que o jogador controla. Devolve o nome do que foi usado, ou nada. */
@@ -81,6 +127,9 @@ var Extras = (() => {
       if (++c.taps >= 5) { const v = s.avg * 10; s.chest = null; s.events.push({ e: 'bonus', x, y, v }); s.pay(v); count1(s, 'bonus'); if (Math.random() < .5) find(s, 'r-' + api.world); else find(s, any(['f-concha', 'f-dente', 'f-pegada', 'f-osso'])); }
       return 'baú';
     }
+    if (twist(s, 'l')) for (let i = 0; i < 4; i++) if (near(LAMPS[i][0], LAMPS[i][1], 25)) { s.fz.lamps[i] = OIL; s.events.push({ e: 'lamp', x: LAMPS[i][0], y: LAMPS[i][1] }); return 'lanterna acesa'; }
+    if (s.fz.awake && near(BOSS.x, BOSS.y, BOSS.r + 6)) { hurt(s, 1); s.events.push({ e: 'tap', x, y }); } // o toque também abre a comporta
+    if (twist(s, 'q')) for (const r of s.rocks) if (r.hot !== undefined && !r.held && r.hot < .9 && near(r.x, r.y, 38)) { r.hot = 1; s.events.push({ e: 'quente', x: r.x, y: r.y }); }
     if (on(s, 'trava') && y > 395 && y < 470 && x < 275) { if (++s.ev.taps >= 3) { const v = s.avg * 5; s.ev = null; s.evT = rnd(35, 60); s.events.push({ e: 'bonus', x, y, v }); s.pay(v); } return 'destravando'; }
     if (near(HAMMER.x, HAMMER.y - 12, 20)) { if (s.hammer > 0) return 'martelo voltando'; s.hammer = 4; s.hit = .3; api.hammer(); return 'martelo'; }
     if (near(SPRING.x, SPRING.y, 24)) { if (s.spring > 0) return 'mola armando'; s.spring = 6; s.sprung = .35; for (const r of s.rocks) if (!r.held && r.x > 290 && r.y > 690) { r.vy = -rnd(330, 520); r.vx = -rnd(140, 330); r.quiet = 0; } return 'mola'; }
@@ -96,9 +145,9 @@ var Extras = (() => {
     rolos: ['Tocos de madeira', 'Pilões de ferro', 'Pilões de bronze', 'Pilões de aço', 'Pilões de ouro'],
     preciosas: ['Peneira', 'Lupa', 'Balança', 'Detector', 'Coroa'],
     coletor: ['Caixote', 'Forno de ferro', 'Forno de bronze', 'Refinaria', 'Cofre da mina'],
-    robos: ['Tatus de roda', 'Tatus com placas', 'Tatus de elite']
+    robos: ['Tatus de roda', 'Tatus com placas', 'Tatus de elite', 'Tatus de aço', 'Tatus reais']
   };
   const HAMMER = { x: 226, y: 392 }, SPRING = { x: 356, y: 812 };
-  return { GIANTS, EVENTS, MUSEUM, NAME, TOTAL, KIND, CLASS, NAMES, FORMS, HAMMER, SPRING, init, tick, tap, find, count, on, begin, count1, goalText };
+  return { twist, news, LAMPS, OIL, PARTS, BOSS, fresh, lit, mark, linked, broke, worth, cleared, GIANTS, EVENTS, MUSEUM, NAME, TOTAL, KIND, CLASS, NAMES, FORMS, HAMMER, SPRING, init, tick, tap, find, count, on, begin, count1, goalText };
 })();
 if (typeof module !== 'undefined') module.exports = Extras;

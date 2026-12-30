@@ -62,6 +62,13 @@ var Sound = (() => {
     sequencia: t => run([5, 6, 7], t, .08, .1, marimba),
     chegou: t => { tone(fx, 'sine', 140, t, .22, .05, 1.1, 92); hiss(fx, 'lowpass', 180, .5, t, .22, .08, .9); },
     gigante: t => { tone(fx, 'sine', 190, t, .32, .004, .8, 70); hiss(fx, 'lowpass', 700, .5, t, .3, .004, .5, 120); run([5, 7, 8, 9, 10], t + .12, .07, .1); },
+    lamp: t => { hiss(fx, 'bandpass', 1400, 1, t, .12, .01, .25, 600); bell(note(4), t + .08, .08); },
+    cadeia: (t, e) => bell(note(4 + e.n, 1), t, .11),
+    quente: t => ok('quente', .2) && hiss(fx, 'lowpass', 900, .6, t, .2, .02, .35, 250),
+    parte: (t, e) => run([e.n, e.n + 2], t, .1, .13, marimba),
+    reliquia: t => run([0, 2, 4, 7, 9, 11], t, .12, .14),
+    acordou: t => { tone(fx, 'sine', 120, t, .3, .1, 1.6, 70); hiss(fx, 'lowpass', 160, .6, t, .4, .2, 1.6); },
+    venceu: t => run([4, 5, 7, 9, 10, 12], t + .3, .13, .14),
     done: t => run([0, 2, 4, 5, 7, 9, 10], t, .15, .15),
     evento: (t, e) => {
       if (e.k === 'tremor') return hiss(fx, 'lowpass', 260, .7, t, .6, .5, 3.2);

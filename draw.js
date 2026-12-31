@@ -15,7 +15,7 @@ var Draw = (() => {
   const FONT = '"JetBrains Mono",ui-monospace,Menlo,monospace', S = Sim;
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const RARE = ['#E3C07A', '#E3C07A', '#A9B6F2', '#FF6B35', '#F0D9A0'];
-  let world = -1, phase = 0, cv, c, k = 1, bg, sprites, fx = [], txt = [], rings = [], move = {}, slit = 0, roll = 0, quake = 0, notes = [];
+  let world = -1, phase = 0, lap = 0, cv, c, k = 1, bg, sprites, fx = [], txt = [], rings = [], move = {}, slit = 0, roll = 0, quake = 0, notes = [];
   const rnd = (a, b) => a + Math.random() * (b - a);
   const seeded = n => () => (n = (n * 16807) % 2147483647) / 2147483647;
   const tier = n => n >= 15 ? 3 : n >= 10 ? 2 : n >= 5 ? 1 : 0;
@@ -91,8 +91,8 @@ var Draw = (() => {
     g.restore();
   }
   const write = (t, x, y, edge) => { if (edge) c.strokeText(t, x, y); c.fillText(t, x, y); };
-  function resize(canvas, scale, w, ph) {
-    world = w; phase = ph; cv = canvas; k = scale * Math.min(3, devicePixelRatio || 1); cv.width = Math.round(390 * k); cv.height = Math.round(844 * k); c = cv.getContext('2d');
+  function resize(canvas, scale, w, ph, turn = 0) {
+    world = w; phase = ph; lap = turn; cv = canvas; k = scale * Math.min(3, devicePixelRatio || 1); cv.width = Math.round(390 * k); cv.height = Math.round(844 * k); c = cv.getContext('2d');
     sprites = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(kind => S.RAD.map(r => [0, 1, 2, 3].map(look => {
       const s = document.createElement('canvas'), d = r * 2.6 + 4; s.width = s.height = Math.ceil(d * k); s.d = d;
       const g = s.getContext('2d'); g.scale(k, k); g.translate(d / 2, d / 2); rock(g, r, kind, look); return s;
@@ -100,8 +100,14 @@ var Draw = (() => {
     bg = document.createElement('canvas'); bg.width = cv.width; bg.height = cv.height;
     const g = bg.getContext('2d'), rand = seeded(5); g.scale(k, k); g.fillStyle = GROUND[w]; g.fillRect(0, 0, 390, 844);
     for (let i = 0; i < 4200; i++) { g.fillStyle = GRAIN; g.fillRect(rand() * 390, rand() * 844, 1.2, 1.2); }
-    scenery(g, w); g.strokeStyle = INK; g.lineWidth = 1.6; line(g, 0, S.FLOOR + .8, 390, S.FLOOR + .8);
-    g.strokeStyle = DIM; g.lineWidth = 1.1; for (let x = -4; x < 390; x += 9) line(g, x, S.FLOOR + 9, x + 6, S.FLOOR + 3);
+    scenery(g, w);
+    if (lap) { // Mina Dourada: veios e brilhos de ouro na rocha
+      const v = seeded(91 + ph * 7 + lap); g.lineCap = 'round';
+      for (let i = 0; i < 9; i++) { let x = v() * 390, y = 215 + v() * 540; const p = [x, y], d = v() < .5 ? -1 : 1; for (let j = 0; j < 4; j++) { x += d * (9 + v() * 15); y += 5 + v() * 15; p.push(x, y); } g.globalAlpha = .55; g.strokeStyle = '#E8B93A'; g.lineWidth = 2.4; line(g, ...p); g.lineWidth = 1.2; line(g, p[4], p[5], p[4] - d * 8, p[5] + 12); }
+      g.fillStyle = '#E8B93A'; for (let i = 0; i < 26; i++) { const x = v() * 390, y = 125 + v() * 640, q = 2 + v() * 3.5; g.globalAlpha = .75; g.beginPath(); g.moveTo(x, y - q); g.quadraticCurveTo(x, y, x + q, y); g.quadraticCurveTo(x, y, x, y + q); g.quadraticCurveTo(x, y, x - q, y); g.quadraticCurveTo(x, y, x, y - q); g.fill(); } g.globalAlpha = 1; g.lineCap = 'butt';
+    }
+    g.strokeStyle = INK; g.lineWidth = 1.6; const fl = turn ? S.VOLTA.FLOOR : S.FLOOR; line(g, 0, fl + .8, 390, fl + .8);
+    g.strokeStyle = DIM; g.lineWidth = 1.1; if (!turn) for (let x = -4; x < 390; x += 9) line(g, x, S.FLOOR + 9, x + 6, S.FLOOR + 3);
   }
 
   /* bloco antigo, cristal que se liga e pedra em brasa */
@@ -116,14 +122,14 @@ var Draw = (() => {
   /* novidades da fase: ligações dos cristais, escuro, lanternas, partes da relíquia e o chefe */
   function boss(s) {
     const X = S.X, f = s.fz, b = X.BOSS; if (!X.twist(s, 'b') || f.won) return;
-    const p = f.awake ? 1 - f.boss / b.hp : 0, j = f.hurt > 0 && !calm ? Math.sin(roll * 70) * 2.5 : 0, br = calm ? 0 : Math.sin(roll * (f.awake ? 5 : 1.6)) * 1.5; c.save(); c.translate(b.x + j, b.y);
+    const p = f.awake ? 1 - f.boss / X.bossHp(s) : 0, j = f.hurt > 0 && !calm ? Math.sin(roll * 70) * 2.5 : 0, br = calm ? 0 : Math.sin(roll * (f.awake ? 5 : 1.6)) * 1.5; c.save(); c.translate(b.x + j + (s.lap ? 18 : 0), b.y);
     c.fillStyle = BODY; c.strokeStyle = INK; c.lineWidth = 2; const r = b.r; poly(c, -r, r * .35, -r * .9, -r * .45, -r * .35, -r - br, r * .45, -r * .95 - br, r * .95, -r * .3, r, r * .45, r * .5, r * .9, -r * .55, r * .92);
     c.strokeStyle = DIM; c.lineWidth = 1.2; for (let i = 0; i < 5; i++) line(c, r * .3 + i * 6 - 6, r * .8, r * .55 + i * 6 - 6, r * .5);
     c.strokeStyle = INK; c.lineWidth = 2.4; c.lineCap = 'round';
     if (f.awake) { line(c, -24, -17, -8, -10); line(c, 24, -17, 8, -10); c.fillStyle = '#FF6B35'; dot(c, -14, -4, 4.5); dot(c, 14, -4, 4.5); c.fillStyle = INK; c.lineWidth = 1.6; c.fillStyle = PAPER; poly(c, -16, 12, -9, 16, -3, 12, 3, 16, 9, 12, 16, 16, 14, 24, -14, 24); }
     else { line(c, -20, -4, -8, -4); line(c, 8, -4, 20, -4); line(c, -7, 15, 7, 15); c.fillStyle = DIM; c.font = '700 13px ' + FONT; c.textAlign = 'left'; const u = calm ? .3 : (roll * .4) % 1; c.fillText('z', r * .7 + u * 8, -r - u * 14); }
     c.strokeStyle = INK; c.lineWidth = 2; const K = [[-34, -12, -22, -4, -26, 10, -16, 22], [6, -38, 2, -24, 12, -16], [36, 6, 24, 10, 20, 24, 8, 32], [-10, -38, -16, -26, -8, -18]]; for (let i = 0; i < Math.floor(p * 5) && i < 4; i++) line(c, ...K[i]);
-    if (f.awake) { c.fillStyle = PAPER; c.lineWidth = 1.6; box(c, -36, -r - 17, 72, 8, 1); c.fillStyle = '#D8344A'; solid(c, -34.5, -r - 15.5, 69 * (f.boss / b.hp), 5, 0); }
+    if (f.awake) { c.fillStyle = PAPER; c.lineWidth = 1.6; box(c, -36, -r - 17, 72, 8, 1); c.fillStyle = '#D8344A'; solid(c, -34.5, -r - 15.5, 69 * (f.boss / X.bossHp(s)), 5, 0); }
     c.restore();
   }
   function links(s) {
@@ -168,13 +174,16 @@ var Draw = (() => {
     const party = w.party > 0, bob = party && !calm ? -Math.abs(Math.sin(w.party * 14)) * 7 : w.moving && !calm ? Math.sin(w.step / S.RAD[1] * 3) : 0, id = w.cls.id, z = big * (id === 'forte' ? 1.14 : id === 'veloz' ? .92 : 1);
     c.save(); c.translate(w.x, S.FLOOR + (w.i % 3) * 3 + bob); c.scale(w.dir * z, z); machine(); c.lineCap = 'round';
     line(c, -13, -9, -19, -6, -22, -8);
+    if (lap > 0) { const f = w.moving && !calm ? Math.sin(w.step * .3) * 3 : 0; c.fillStyle = '#D8344A'; poly(c, 5, -25, -8, -27, -27, -16 + f, -25, -5 + f, -14, -9); machine(); } // 1ª volta dourada: capa
     for (const x of [-7, 7]) { c.save(); c.translate(x, -4); c.rotate(w.step / 4); ring(c, 0, 0, 4); line(c, -3, 0, 3, 0); c.restore(); }
     c.beginPath(); c.moveTo(-14, -7); c.bezierCurveTo(-16, -33, 13, -33, 14, -7); c.closePath(); c.fill(); c.stroke();
     c.lineWidth = 1.5; for (const x of [-8.5, -3.5, 1.5]) { c.beginPath(); c.moveTo(x, -8); c.quadraticCurveTo(x - 2, -17, x + 1, -25); c.stroke(); }
     c.lineWidth = 1.6; poly(c, 9, -20, 18, -19, 25, -11, 18, -8, 9, -8); c.fillStyle = INK;
     if (w.rank > 0) { if (w.rank > 3) crown(-4, -27, 7); mat([0, 1, 4, 3, 4][w.rank]); c.lineWidth = 1.3; for (const [x, y] of [[-9, -23], [-4, -26], [1.500, -26.500]]) poly(c, x - 3, y + 2, x, y - 5, x + 3, y + 2); c.beginPath(); c.moveTo(-14, -8); c.quadraticCurveTo(-14, -13, -13, -15); c.lineTo(12, -15); c.quadraticCurveTo(14, -12, 14, -8); c.closePath(); c.fill(); c.stroke(); c.fillStyle = c.strokeStyle = INK; c.lineWidth = 1.6; }
     if (party) { c.beginPath(); c.arc(16, -13, 3, Math.PI, 0); c.stroke(); } else if (w.tired > 0) line(c, 12, -14, 20, -14); else solid(c, 12, -17, 8, 4); // olho: alegre, cansado ou atento
-    line(c, 8, -23, 9, -28); dot(c, 9, -29, 1.8);
+    if (lap > 1) { c.fillStyle = '#1B1916'; c.lineWidth = 1.3; c.beginPath(); c.roundRect(10, -18, 11, 6, 2); c.fill(); c.stroke(); line(c, 10, -16, 3, -18); c.fillStyle = INK; } // 2ª: óculos escuros
+    if (lap > 2) { c.fillStyle = '#5B3FA0'; c.lineWidth = 1.3; box(c, 3, -33, 11, 11, 1); box(c, 0, -24, 17, 3, 1); c.fillStyle = '#E8B93A'; solid(c, 4, -26.5, 9, 2, 0); c.fillStyle = INK; } else { line(c, 8, -23, 9, -28); dot(c, 9, -29, 1.8); } // 3ª: cartola
+    if (lap > 3) { c.strokeStyle = '#E8B93A'; c.lineWidth = 2; c.beginPath(); c.ellipse(6, -39, 9, 3, 0, 0, T); c.stroke(); c.strokeStyle = INK; c.lineWidth = 1.6; } // 4ª: auréola
     if (id === 'veloz') { c.lineWidth = 1.6; const f = w.moving && !calm ? Math.sin(w.step * .5) * 2 : 0; line(c, 8, -20, -2, -30 + f, -9, -28 - f); line(c, 8, -20, -1, -26, -8, -23 + f); }
     if (id === 'forte') { c.fillStyle = BODY; c.beginPath(); c.arc(12, -21, 7, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); line(c, 4, -21, 21, -21); }
     if (id === 'garimpeiro') { c.fillStyle = PAPER; ring(c, 20, -21, 3.2); line(c, 24, -23, 29, -25); line(c, 24, -20, 30, -20); }
@@ -187,14 +196,14 @@ var Draw = (() => {
   function handle(s) {
     for (const e of s.events) {
       const chips = (n, dots) => { for (let i = 0; i < n; i++) fx.push({ x: e.x, y: e.y, vx: rnd(-90, 90), vy: rnd(-110, -30), l: .3, dot: dots }); };
-      const plus = (x, y, v, big) => txt.push({ x, y, s: '+' + (v % 1 > .05 && v < 10 ? v.toFixed(1).replace('.', ',') : Math.round(v)), l: 1, z: big ? 18 : 12 });
+      const plus = (x, y, v, big) => txt.push({ x, y, s: '+' + (v % 1 > .05 && v < 10 ? v.toFixed(1).replace('.', ',') : S.X.fmt(Math.round(v))), l: 1, z: big ? 18 : 12 });
       if (e.e === 'thud') { move.comporta = 1; chips(3); }
       if (e.e === 'drop') move.funil = 1;
       if (e.e === 'lever') move.lever = 1;
       if (e.e === 'puxou') { move.peso = 1; for (let i = 0; i < 6; i++) fx.push({ x: 196, y: 226, vx: rnd(-90, 90), vy: rnd(-60, 40), l: .35, dot: i % 2 }); }
-      if (e.e === 'up' && s.lv[e.k] === 15 && (e.k === 'comporta' && S.has(s, 'e') || e.k === 'varredor' && (S.has(s, 'e') || S.has(s, 'r')))) notes.push({ a: 'Passagem aberta', b: 'as pedras descem melhor', l: 3 });
-      if (e.e === 'up' && e.k === 'comporta' && s.lv.comporta % 5 === 0) { notes.push({ a: 'Novo contrapeso', b: S.WEIGHTS[S.weight(s)].name, l: 3 }); if (s.lv.comporta === 10) notes.push({ a: 'Segunda comporta', b: 'abre sozinha', l: 3 }); }
-      if (e.e === 'ready') rings.push({ x: 150, y: 257, l: 1 });
+      if (e.e === 'up' && !s.lap && s.lv[e.k] === 15 && (e.k === 'comporta' && S.has(s, 'e') || e.k === 'varredor' && (S.has(s, 'e') || S.has(s, 'r')))) notes.push({ a: 'Passagem aberta', b: 'as pedras descem melhor', l: 3 });
+      if (e.e === 'up' && !s.lap && e.k === 'comporta' && s.lv.comporta % 5 === 0) { notes.push({ a: 'Novo contrapeso', b: S.WEIGHTS[S.weight(s)].name, l: 3 }); if (s.lv.comporta === 10) notes.push({ a: 'Segunda comporta', b: 'abre sozinha', l: 3 }); }
+      if (e.e === 'ready') rings.push(s.lap ? { x: 120, y: 326, l: 1 } : { x: 150, y: 257, l: 1 });
       if (e.e === 'tap') chips(2);
       if (e.e === 'touch') { // resposta no ponto do dedo: anel sempre, e uma palavra dizendo o que aconteceu
         rings.push({ x: e.x, y: e.y, l: 1 });
@@ -207,21 +216,28 @@ var Draw = (() => {
       if (e.e === 'sell') { move.coletor = 1; plus(72 + rnd(-14, 14), 664, e.v, e.gem); if (e.gem) txt.push({ x: 74, y: 640, s: e.gem, l: 1.5, z: 14 }); }
       if (e.e === 'up') move[e.k] = 1;
       if (e.e === 'up' && s.lv[e.k] % 5 === 0) { // forma nova: nome e uma chuva de lascas no lugar da peça
-        const at = { funil: [316, 160], comporta: [150, 300], esteira: [144, 442], varredor: [24, 416], rolos: [305, 540], preciosas: [147, 152], coletor: [74, 730], robos: [200, 770] }[e.k];
-        notes.push({ a: 'Forma nova', b: S.X.FORMS[e.k][form(s.lv[e.k])], l: 2.4 }); if (notes.length > 3) notes.shift(); rings.push({ x: at[0], y: at[1], l: 1 });
+        const at = (s.lap ? { funil: [250, 230], comporta: [120, 320], esteira: [144, 450], varredor: [24, 424], rolos: [305, 540], preciosas: [90, 190], coletor: [68, 680], robos: [250, 750] } : { funil: [316, 160], comporta: [150, 300], esteira: [144, 442], varredor: [24, 416], rolos: [305, 540], preciosas: [147, 152], coletor: [74, 730], robos: [200, 770] })[e.k];
+        notes.push({ a: 'Forma nova', b: s.lap ? S.VOLTA.NAMES[e.k] + ' ' + S.VOLTA.MATTER[form(s.lv[e.k])] : S.X.FORMS[e.k][form(s.lv[e.k])], l: 2.4 }); if (notes.length > 3) notes.shift(); rings.push({ x: at[0], y: at[1], l: 1 });
         for (let i = 0; i < 18; i++) fx.push({ x: at[0], y: at[1], vx: rnd(-190, 190), vy: rnd(-230, 20), l: .5, dot: i % 2 });
       }
       const shout = (s1, s2) => { notes.push({ a: s1, b: s2, l: 3 }); if (notes.length > 3) notes.shift(); };
       if (e.e === 'museu') shout('Nova no museu', e.name);
       if (e.e === 'chegou') shout('Atenção', e.name);
       if (e.e === 'raio') chips(10, 0);
+      if (e.e === 'balao') txt.push({ x: 74, y: 600, s: '+' + S.X.fmt(Math.round(e.v)), l: 1.7, z: e.full ? 19 : 15 });
+      if (e.e === 'agua') { chips(9, 1); rings.push({ x: e.x, y: e.y, l: 1 }); }
+      if (e.e === 'bomba') chips(6, 1);
+      if (e.e === 'ferveu') notes.push({ a: 'Broca quente', b: 'toque nela para esfriar', l: 2.6 });
+      if (e.e === 'enchente') notes.push({ a: 'Enchente!', b: 'toque na bomba', l: 3.2 });
+      if (e.e === 'secou') shout('Mina seca', '+' + S.X.fmt(Math.round(e.v)));
+      if (e.e === 'lab') txt.push({ x: 142, y: 160, s: e.name, l: 1.6, z: 13 });
       if (e.e === 'cadeia') { plus(e.x, e.y - 10, e.v, 1); chips(7, e.n % 2); rings.push({ x: e.x, y: e.y, l: 1 }); }
       if (e.e === 'parte') { chips(8, 1); txt.push({ x: e.x, y: e.y - 20, s: `parte ${e.n} de ${S.X.PARTS}`, l: 1.6, z: 14 }); }
-      if (e.e === 'reliquia') shout('Relíquia completa', '+' + Math.round(e.v));
+      if (e.e === 'reliquia') shout('Relíquia completa', '+' + S.X.fmt(Math.round(e.v)));
       if (e.e === 'acordou') { shout('O Rochedo acordou', 'toque nele!'); quake = 1; }
-      if (e.e === 'venceu') shout('Rochedo vencido', '+' + Math.round(e.v));
-      if (e.e === 'desafio') shout('Desafio cumprido', '+' + Math.round(e.v));
-      if (e.e === 'sequencia') txt.push({ x: 150, y: 700, s: e.n + ' seguidas! +' + Math.round(e.v), l: 1.6, z: 13 });
+      if (e.e === 'venceu') shout('Rochedo vencido', '+' + S.X.fmt(Math.round(e.v)));
+      if (e.e === 'desafio') shout('Desafio cumprido', '+' + S.X.fmt(Math.round(e.v)));
+      if (e.e === 'sequencia') txt.push({ x: 150, y: 700, s: e.n + ' seguidas! +' + S.X.fmt(Math.round(e.v)), l: 1.6, z: 13 });
       if (e.e === 'gigante') { slit = .15; for (let i = 0; i < 22; i++) fx.push({ x: e.x, y: e.y, vx: rnd(-260, 260), vy: rnd(-280, 40), l: .6, dot: i % 2 }); }
       if (e.e === 'evento' && e.k === 'tremor') quake = 1;
     }
@@ -234,6 +250,7 @@ var Draw = (() => {
     const lv = s.lv, F = { a: form(lv.funil), g: form(lv.comporta), e: form(lv.esteira), v: form(lv.varredor), r: form(lv.rolos), p: form(lv.preciosas), c: form(lv.coletor), t: form(lv.robos) }, A = tier(lv.funil), G = tier(lv.comporta), E = tier(lv.esteira), R = tier(lv.rolos), C = tier(lv.coletor);
 
     for (const g of s.ghosts) stone(g.r, g.l);
+    if (s.lap) { if (s.m) { boss(s); S.VOLTA.paint(kit, s, roll, calm); } } else {
     boss(s); for (const r of s.rocks) if (!r.held) stone(r); links(s);
 
     // comporta: calha com escoras
@@ -417,6 +434,7 @@ var Draw = (() => {
       c.save(); c.translate(f.x, S.FLOOR); c.scale(f.dir * 1.45, 1.45); machine(); line(c, -12, -14, -12, -50); mat(4); c.lineWidth = 1.3; poly(c, -12, -50, -26, -45, -12, -40); c.beginPath(); c.arc(10, -21, 8.5, Math.PI, 0); c.closePath(); c.fill(); c.stroke(); box(c, -1, -22, 22, 3, 1); c.fillStyle = '#D8344A'; poly(c, 25, -13, 35, -18, 35, -6, 25, -10); c.restore();
     }
     for (const r of s.rocks) if (r.held) stone(r);
+    }
 
     overlay(s);
     const bo = s.bonus; if (bo && (bo.l > 1.5 || bo.type === 2 || calm || Math.floor(bo.l * 6) % 2)) {
@@ -433,16 +451,18 @@ var Draw = (() => {
     c.globalAlpha = 1;
     // faixa do acontecimento e avisos, no vão à esquerda dos pilões
     {
-      c.textAlign = 'left'; let y = 608; const ev = s.ev && S.X.EVENTS[s.ev.k];
+      if (s.lap) { c.save(); c.translate(98, 24); } c.textAlign = 'left'; let y = 608; const ev = s.ev && S.X.EVENTS[s.ev.k];
       const card = (a, b, f, al) => { c.globalAlpha = al; c.fillStyle = PAPER; c.strokeStyle = INK; c.lineWidth = 1.6; c.beginPath(); c.rect(24, y, 164, 36); c.fill(); c.stroke(); c.fillStyle = INK; c.font = '700 13px ' + FONT; c.fillText(a, 31, y + 14); c.font = '400 12px ' + FONT; c.fillText(b, 31, y + 28); if (f !== undefined) solid(c, 24, y + 33, 164 * f, 3, 0); c.globalAlpha = 1; y -= 0; };
       const n = notes[0]; if (n) { n.l -= dt; card(n.a, n.b, undefined, Math.min(1, n.l * 3)); if (n.l <= 0) notes.shift(); }
       else if (ev) card(ev.name, ev.text, s.ev.l / ev.l, 1);
+      if (s.lap) c.restore();
     }
     if ((slit -= dt) > 0 && !calm) { c.strokeStyle = INK; c.lineWidth = 1.6; c.strokeRect(8, 108, 374, 728); }
   }
   /* desenho de cada peça do museu */
   /* vitrine da loja: desenho grande de cada peça */
-  function goods(cv2, kind, id) {
+  const kit = { box, line, poly, ring, dot, solid, stone, links, rock, gem, FONT, X: S.X, V: S.V, stat: S.stat, ctx: () => c, cols: () => ({ INK, PAPER, BODY, DIM }) };
+  function goods(cv2, kind, id, turn) {
     const g = cv2.getContext('2d'), was = c, z = cv2.width / 160, F = FONT, GOLD = '#E8B93A', BRONZE = '#B0733C', STEEL = '#8FA3AD', IRON = '#5B6670', RED = '#D8344A', BLUE = '#50BEEB', H = { robot, crown };
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv2.width, cv2.height); g.setTransform(z, 0, 0, z, cv2.width / 2, cv2.height / 2); c = g;
     const pen = (f = BODY, w = 1.7) => { g.fillStyle = f; g.strokeStyle = INK; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; };
@@ -489,7 +509,7 @@ var Draw = (() => {
    tatu(){g.save();g.translate(0,30-Sim.FLOOR);H.robot({x:8,i:0,dir:1,party:0,tired:0,moving:false,step:2,rank:1,cls:{id:'comum'}},1.6);g.restore();g.strokeStyle=GOLD;g.lineWidth=2.200;for(let i=0;i<3;i++)line(g,-46+i*3,2+i*10,-31+i*3,2+i*10)},
    coletor(){for(let i=0;i<4;i++){pen(GOLD);g.beginPath();g.ellipse(-10,28-i*11,24,9,0,0,T);g.fill();g.stroke()}pen('#2FA866');poly(g,28,-36,44,-16,34,-16,34,12,22,12,22,-16,12,-16)},
    gema(){gm(0,-4,25,4);gm(-26,22,12,3);gm(26,22,12,1);pen(GOLD,1.300);for(const [x,y,z]of[[28,-28,8],[-28,-22,6]])poly(g,x,y-z,x+z*.3,y-z*.3,x+z,y,x+z*.3,y+z*.3,x,y+z,x-z*.3,y+z*.3,x-z,y,x-z*.3,y-z*.3)}};
-    (kind === 'especial' ? P : I)[id](); c = was;
+    if (turn && kind === 'especial') S.VOLTA.goods(kit, g, id); else (kind === 'especial' ? P : I)[id](); c = was;
   }
 
   function icon(cv2, id, known) {

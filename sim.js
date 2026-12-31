@@ -2,6 +2,7 @@
    Coordenadas lógicas 390 x 844. */
 var Sim = (() => {
   const X = typeof require !== 'undefined' ? require('./extras.js') : Extras;
+  const VOLTA = typeof require !== 'undefined' ? require('./volta.js') : Volta;
   const STEP = 1 / 60, SUB = 4, H = STEP / SUB, G = 1800, VMAX = 900;
   const RAD = [7, 11, 17, 25];         // fragmento, médio, grande
   // valor por tipo: cristal, âmbar, carvão, rara; e as pedras preciosas, do topázio ao diamante
@@ -18,10 +19,12 @@ var Sim = (() => {
   // nível máximo de cada peça na fase: sobe um pouco a cada fase. Todas no máximo = fase concluída.
   // tatus: 12 até a fase 5 e, dali em diante, mais um a cada duas fases, até 20 na fase 20
   const herd = phase => Math.max(12, Math.min(20, 12 + Math.round((phase - 4) * 8 / 15)));
-  const top = (s, k) => k === 'robos' ? herd(s.phase) : 20;
+  const top = (s, k) => k === 'robos' ? (s.lap ? 20 : herd(s.phase)) : 20;
+  // Mina Dourada: cada volta continua a escada de preços e valores de onde a anterior parou
+  const depth = s => s.phase + PHASES.length * (s.lap || 0);
   // cada fase é uma mina nova: tudo custa e rende mais
   const PRICE = 1.35, GAIN = 1.35;
-  const price = (s, k, lv) => Math.round(PARTS[k].base * PARTS[k].grow ** (lv - 1) * (1 + (lv - 1) * .05) * PRICE ** s.phase / 5) * 5;
+  const price = (s, k, lv) => Math.round(PARTS[k].base * PARTS[k].grow ** (lv - 1) * (1 + (lv - 1) * .05) * PRICE ** depth(s) / 5) * 5;
   // o que manda é o dinheiro: quanto já foi investido nesta mina e quanto falta para tudo chegar ao máximo
   const progress = s => {
     let have = 0, need = 0; for (const k in s.lv) for (let l = 1; l < top(s, k); l++) { const c = price(s, k, l); need += c; if (l < s.lv[k]) have += c; }
@@ -75,7 +78,7 @@ var Sim = (() => {
 
   function create(save) {
     const s = {
-      phase: 0, money: 0, earned: 0, gems: 0, buys: 0, done: false,
+      phase: 0, lap: 0, money: 0, earned: 0, gems: 0, buys: 0, done: false,
       lv: { funil: 1, comporta: 1, esteira: 1, varredor: 1, rolos: 1, robos: 1, coletor: 1, preciosas: 1 },
       t: 0, acc: 0, feed: 0, queue: [], queueT: 0, arm: 0, armV: 0, armP: 0, bonus: null, bonusT: rnd(35, 60), rareT: rnd(12, 20), flow: 0, avg: 3, stuck: 0, gate: 0, open: false, cool: 0, autoT: 1, gateT: 1.5, pull: 0, auto2: 6, self: false, left: 0, openT: 0, belt: 0, combo: 0, comboT: 0, comboId: 0, ids: 0,
       rocks: [], robos: [], ghosts: [], events: []
@@ -84,7 +87,7 @@ var Sim = (() => {
     if (save && save.shop) s.shop = X.readShop(save.shop);
     if (save && save.lv) {
       if (save.museum) s.museum = { ...save.museum }; if (save.goal) s.goal = { ...save.goal }; s.goals = save.goals || 0; if (save.fz) for (const k of ['parts', 'boss', 'won']) s.fz[k] = +save.fz[k] || 0;
-      for (const k of ['phase', 'money', 'earned', 'gems', 'buys']) if (k in save) s[k] = save[k];
+      for (const k of ['phase', 'lap', 'money', 'earned', 'gems', 'buys']) if (k in save) s[k] = save[k];
       for (const k in s.lv) if (save.lv[k]) s.lv[k] = save.lv[k];
       s.phase = Math.min(s.phase, PHASES.length - 1);
       for (const k in s.lv) s.lv[k] = Math.min(s.lv[k], top(s, k));
@@ -92,7 +95,7 @@ var Sim = (() => {
     for (let i = 0; i < 4; i++) addRock(s, 190 + i * 40, 300 - i * 4, 2); // já começa com pilha
     return s;
   }
-  const dump = s => ({ phase: s.phase, money: s.money, earned: s.earned, gems: s.gems, buys: s.buys, done: s.done, lv: { ...s.lv }, museum: { ...s.museum }, goal: { ...s.goal }, goals: s.goals, fz: { parts: s.fz.parts, boss: s.fz.boss, won: s.fz.won }, shop: JSON.parse(JSON.stringify(s.shop)) });
+  const dump = s => ({ phase: s.phase, lap: s.lap, money: s.money + (s.m ? s.m.bal.v : 0), earned: s.earned, gems: s.gems, buys: s.buys, done: s.done, lv: { ...s.lv }, museum: { ...s.museum }, goal: { ...s.goal }, goals: s.goals, fz: { parts: s.fz.parts, boss: s.fz.boss, won: s.fz.won }, shop: JSON.parse(JSON.stringify(s.shop)) });
 
   const stat = {
     // cada peça tem o seu relógio; nenhuma espera a outra
@@ -107,7 +110,7 @@ var Sim = (() => {
     sweep: s => 34 * 1.1 ** (s.lv.varredor - 1),
     // pancadas: a pedra fica mais dura a cada fase, e o nível dos pilões aumenta a força
     force: s => (1 + .22 * (s.lv.rolos - 1)) * (1 + .12 * X.perk(s, 'pilao')) * (X.using(s, 'pilao') ? .85 : 1),
-    hard: (s, kind) => (2.2 + kind * .9) * (1 + .03 * s.phase),
+    hard: (s, kind) => (2.2 + kind * .9) * (1 + .03 * s.phase) * (1 + .3 * Math.min(4, s.lap)),
     pace: s => (1.3 + .05 * (s.lv.rolos - 1)) * (X.on(s, 'carvao') ? 2 : 1),
     bite: s => 1 + .05 * (s.lv.rolos - 1),
     mult: s => (1 + .12 * (s.lv.coletor - 1)) * (1 + .02 * X.count(s)) * (1 + .05 * X.perk(s, 'coletor')) * (X.using(s, 'coletor') ? .85 + .5 * s.gula : 1), // museu: 2% por peça encontrada
@@ -116,10 +119,10 @@ var Sim = (() => {
   };
   // fragmento vale metade do tipo, arredondado para baixo, mínimo 1
   function nextPhase(s) {
-    if (s.phase >= PHASES.length - 1) return false;
-    s.phase++; s.fz = X.fresh(); for (const k in s.lv) s.lv[k] = 1 + X.perk(s, 'adianta'); s.gula = 0; s.rocks = []; s.robos = []; s.ghosts = []; s.queue = []; s.gateT = 1.5; s.open = false; s.autoT = 0; s.avg = 3 * GAIN ** s.phase; for (let i = 0; i < 4; i++) addRock(s, 190 + i * 40, 300 - i * 4, 2); s.done = false; s.bonus = null; s.ev = null; s.chest = null; s.giant = undefined; s.flip = false; return true;
+    if (s.phase >= PHASES.length - 1) { s.phase = 0; s.lap++; } else s.phase++; // depois da última, começa outra volta
+    s.fz = X.fresh(); s.m = null; for (const k in s.lv) s.lv[k] = 1 + X.perk(s, 'adianta'); s.gula = 0; s.rocks = []; s.robos = []; s.ghosts = []; s.queue = []; s.gateT = 1.5; s.open = false; s.autoT = 0; s.avg = 3 * GAIN ** depth(s); for (let i = 0; i < 4; i++) addRock(s, 190 + i * 40, 300 - i * 4, 2); s.done = false; s.bonus = null; s.ev = null; s.chest = null; s.giant = undefined; s.flip = false; return true;
   }
-  const value = (s, r) => (r.size ? WORTH[r.kind] : Math.max(1, WORTH[r.kind] >> 1)) * stat.bite(s) * stat.mult(s) * GAIN ** s.phase * (r.perfect ? 5 : 1) * X.worth(s, r) * (r.kind > 3 && r.kind < 9 && X.using(s, 'esteira') ? 1.5 : 1) * (r.volt ? 3 : 1);
+  const value = (s, r) => (r.size ? WORTH[r.kind] : Math.max(1, WORTH[r.kind] >> 1)) * stat.bite(s) * stat.mult(s) * GAIN ** depth(s) * (r.perfect ? 5 : 1) * X.worth(s, r) * (r.kind > 3 && r.kind < 9 && X.using(s, 'esteira') ? 1.5 : 1) * (r.volt ? 3 : 1);
   const found = s => GEMS.filter(g => s.lv.preciosas >= g.at).length;
   // as descobertas mais novas são mais raras
   const pick = s => { if (Math.random() >= stat.gem(s)) return pickKind(); let i = 0; const n = found(s); while (i < n - 1 && Math.random() < .5) i++; return 4 + i; };
@@ -161,6 +164,7 @@ var Sim = (() => {
   /* A comporta recarrega com um timer, mas quem abre é o jogador. O nível dela encurta a recarga. */
   const packed = s => (s.onBelt || 0) + (s.waiting || 0) >= 15; // esteira e boca do moinho cheias
   function openGate(s) {
+    if (s.lap) return V.fire(s);
     if (s.open) return 'aberta';
     if (packed(s)) return 'esteira cheia';
     if (s.gateT > 0) return 'espera';
@@ -179,10 +183,10 @@ var Sim = (() => {
   function tap(s, x, y) {
     const b = s.bonus;
     if (b && len2(b.x - x, b.y - y) < 30) {
-      const v = b.type === 1 ? s.avg * 10 : RARE * stat.bite(s) * stat.mult(s) * GAIN ** s.phase;
+      const v = b.type === 1 ? s.avg * 10 : RARE * stat.bite(s) * stat.mult(s) * GAIN ** depth(s);
       s.bonus = null; s.events.push({ e: 'bonus', x: b.x, y: b.y, v }); earn(s, v); X.count1(s, 'bonus'); return 'bonus';
     }
-    const used = len2(HOOK.x - x, HOOK.y + 8 - y) < 25 ? pullWeight(s) : X.tap(s, x, y, api(s)); if (used) { s.events.push({ e: 'touch', x, y, did: used }); return 'peça'; }
+    const used = s.lap ? X.tap(s, x, y, { world: 0 }) || V.tap(s, x, y) : len2(HOOK.x - x, HOOK.y + 8 - y) < 25 ? pullWeight(s) : X.tap(s, x, y, api(s)); if (used) { s.events.push({ e: 'touch', x, y, did: used }); return 'peça'; }
     let best = null, bd = 1e9;
     for (const r of s.rocks) { const d = len2(r.x - x, r.y - y); if (d < r.r + 4 && d < bd && !r.held) { bd = d; best = r; } }
     if (best && best.size === 3) { best.dmg = (best.dmg || 0) + .06; best.shrink = .12; s.events.push({ e: 'tap', x: best.x, y: best.y }); if (best.dmg >= 1) split(s, best); }
@@ -357,6 +361,7 @@ var Sim = (() => {
 
   function tick(s) {
     if (!s.done && progress(s).full && X.cleared(s)) { s.done = true; s.events.push({ e: 'done' }); }
+    if (s.lap) return V.tick(s); // Mina Dourada: outras máquinas
     s.t += STEP; s.spin = (s.spin || 0) + STEP * WHEEL.w * s.wind; X.tick(s, STEP, api(s));
     s.feed -= STEP; s.queueT -= STEP; s.cool -= STEP; s.bonusT -= STEP;
     if ((s.comboT -= STEP) <= 0) { s.combo = 0; s.comboId = 0; }
@@ -411,8 +416,9 @@ var Sim = (() => {
     }
     s.ghosts = s.ghosts.filter(g => (g.l -= STEP * 4) > 0);
   }
+  const V = VOLTA.make({ X, STEP, addRock, split, value, earn, stat, GEMS, pick, RAD });
   function advance(s, dt) { s.acc = Math.min(.1, s.acc + dt); while (s.acc >= STEP) { tick(s); s.acc -= STEP; } }
 
-  return { shop, herd, create, dump, advance, tick, tap, openGate, stock, buy, stat, GEMS, found, pestles, beat, chute, TABLE, GRATE, LID, CHEEK, PARTS, PHASES, BIN, GATE, BELT, WORLDS, solids, has, nextPhase, top, progress, pegs, X, WEIGHTS, HOOK, weight, WHEEL, ARM, FLOOR, RAD };
+  return { V, VOLTA, shop, herd, create, dump, advance, tick, tap, openGate, stock, buy, stat, GEMS, found, pestles, beat, chute, TABLE, GRATE, LID, CHEEK, PARTS, PHASES, BIN, GATE, BELT, WORLDS, solids, has, nextPhase, top, progress, pegs, X, WEIGHTS, HOOK, weight, WHEEL, ARM, FLOOR, RAD };
 })();
 if (typeof module !== 'undefined') module.exports = Sim;

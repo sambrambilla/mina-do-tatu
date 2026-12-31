@@ -1,5 +1,5 @@
 /* Joga sem internet: usa a rede quando há, e a última cópia guardada quando não há. */
-const CACHE = 'mina-do-tatu', FILES = ['./', 'extras.js', 'sim.js', 'draw.js', 'sound.js', 'ui.js', 'manifest.webmanifest', 'icon-180.png'];
+const CACHE = 'mina-do-tatu', FILES = ['./', 'extras.js', 'volta.js', 'sim.js', 'draw.js', 'sound.js', 'ui.js', 'manifest.webmanifest', 'icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', e => {

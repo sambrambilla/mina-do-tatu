@@ -10,7 +10,7 @@ var Extras = (() => {
   // acontecimentos: nome, frase e duração em segundos
   const EVENTS = {
     ouro: { name: 'Veio de ouro', text: 'entregas valem 3x', l: 15 }, cristal: { name: 'Veio de cristal', text: 'muito mais gemas', l: 15 },
-    carvao: { name: 'Veio de carvão', text: 'pilões em dobro', l: 15 }, tremor: { name: 'Tremor', text: 'tudo sacode', l: 4 },
+    carvao: { name: 'Veio de carvão', text: 'quebra em dobro', l: 15 }, tremor: { name: 'Tremor', text: 'tudo sacode', l: 4 },
     vento: { name: 'Ventania', text: 'empurra para os tatus', l: 9 }, desaba: { name: 'Desmoronamento', text: 'pedras de graça', l: 5 },
     filao: { name: 'Descoberta', text: 'tudo vale o dobro', l: 12 }, trava: { name: 'Esteira travada', text: 'toque nela 3 vezes', l: 12 }
   };
@@ -57,7 +57,14 @@ var Extras = (() => {
   /* novidades das fases: l lanternas, c cristais em cadeia, q pedra quente, r relíquia, b chefe.
      Da 7 à 11 entra uma por fase; dali em diante elas se misturam. */
   const TWISTS = ['', '', '', '', '', '', 'l', 'c', 'q', 'r', 'b', 'lc', 'cq', 'qr', 'rb', 'lq', 'cr', 'qb', 'lr', 'cb', 'lcq', 'cqr', 'lqr', 'lcr', 'lcqrb'];
-  const twist = (s, k) => (TWISTS[s.phase] || '').includes(k);
+  // nas voltas douradas toda fase tem novidade, e o Rochedo volta a cada cinco
+  const letters = (phase, lap = 0) => {
+    const o = new Set(TWISTS[phase] || ''); if (!lap) return [...o];
+    o.delete('l'); // pedido do Sam: nada de acender luz depois da fase 25
+    for (let i = 0, n = Math.min(2, lap); i < 3 && n; i++) { const k = 'cqr'[(phase + lap + i) % 3]; if (!o.has(k)) { o.add(k); n--; } }
+    if (phase % 5 === 4) o.add('b'); return [...o];
+  };
+  const twist = (s, k) => (s.lap ? letters(s.phase, s.lap).join('') : TWISTS[s.phase] || '').includes(k);
   const NEWS = {
     l: ['Mina no escuro', 'Toque nas quatro lanternas para acender. Cada uma acesa aumenta em 10% o valor das entregas, e o óleo dura 25 segundos.', 'toque nas lanternas para acender'],
     c: ['Cristais em cadeia', 'Os cristais azuis se ligam uns aos outros. Quebre um e os ligados a ele estouram juntos, com bônus. Três toques também quebram.', 'quebre um e os ligados estouram'],
@@ -65,7 +72,8 @@ var Extras = (() => {
     r: ['Relíquia antiga', 'Blocos com desenhos guardam uma parte da relíquia. Junte cinco partes para ganhar um prêmio e tudo valer o dobro por um tempo.', 'junte cinco partes'],
     b: ['O Rochedo', 'Ele dorme no fundo da mina e acorda quando todas as peças chegam ao máximo. Toque nele e quebre pedras para vencer e passar de fase.', 'acorda com tudo no máximo']
   };
-  const news = phase => [...(TWISTS[phase] || '')].map(k => NEWS[k]);
+  const news = (phase, lap) => letters(phase, lap).map(k => NEWS[k]);
+  const bossHp = s => BOSS.hp * (1 + .25 * Math.min(4, s.lap || 0));
   const LAMPS = [[262, 262], [218, 500], [362, 548], [170, 664]], OIL = 25, HEAT = 35, PARTS = 5, BOSS = { x: 228, y: 648, r: 40, hp: 160 };
   const fresh = () => ({ lamps: [0, 0, 0, 0], chain: [], parts: 0, relicT: 6, boss: 0, awake: false, hurt: 0, won: 0 });
   const lit = s => twist(s, 'l') ? s.fz.lamps.filter(t => t > 0).length : 0;
@@ -92,7 +100,7 @@ var Extras = (() => {
     if (f.boss <= 0) { f.awake = false; f.won = 1; const v = s.avg * 40; s.events.push({ e: 'gigante', x: BOSS.x, y: BOSS.y, name: 'O Rochedo' }, { e: 'venceu', v }); s.pay(v); }
   }
   // a fase só termina depois do chefe, quando ela tem um
-  function cleared(s) { if (!twist(s, 'b') || s.fz.won) return true; if (!s.fz.awake) { s.fz.awake = true; s.fz.boss = s.fz.boss > 0 ? s.fz.boss : BOSS.hp; s.chest = null; s.events.push({ e: 'acordou' }); } return false; }
+  function cleared(s) { if (!twist(s, 'b') || s.fz.won) return true; if (!s.fz.awake) { s.fz.awake = true; s.fz.boss = s.fz.boss > 0 ? s.fz.boss : bossHp(s); s.chest = null; s.events.push({ e: 'acordou' }); } return false; }
   function twists(s, dt, api) {
     const f = s.fz; f.relicT -= dt; f.hurt -= dt;
     if (twist(s, 'l')) f.lamps = f.lamps.map(t => Math.max(0, t - dt));
@@ -104,6 +112,7 @@ var Extras = (() => {
   function tick(s, dt, api) {
     if ((s.streakT -= dt) <= 0) s.streak = 0; twists(s, dt, api);
     s.hammer -= dt; s.hit -= dt; s.spring -= dt; s.sprung -= dt;
+    if (s.lap && GOALS[s.goal.i % GOALS.length].k === 'gigante') s.goal = { i: s.goal.i + 1, n: 0, l: 60 }; // não há gigantes na Mina Dourada
     const g = GOALS[s.goal.i % GOALS.length]; if (g.l && (s.goal.l -= dt) <= 0) { s.goal.l = 60; s.goal.n = 0; }
     if (s.ev) {
       s.ev.l -= dt;
@@ -111,10 +120,10 @@ var Extras = (() => {
       if (s.ev.k === 'vento') for (const r of s.rocks) if (!r.held && r.y > 600 && r.size < 2) { r.vx -= 420 * dt; r.quiet = 0; }
       if (s.ev.l <= 0) { s.ev = null; s.evT = rnd(35, 60); }
     } else if ((s.evT -= dt) <= 0) {
-      let k; do k = any(Object.keys(EVENTS)); while (s.seen === k); s.seen = k; begin(s, k);
+      const list = s.lap ? ['filao', 'ouro', 'cristal', 'carvao', 'desaba'] : Object.keys(EVENTS); let k; do k = any(list); while (s.seen === k); s.seen = k; begin(s, k);
       if (k === 'desaba') for (let i = 0; i < 9; i++) api.rock(rnd(290, 360), 665 - i * 6, 1, { vy: 40 });
     }
-    if ((s.giantT -= dt) <= 0 && !s.rocks.some(r => r.size === 3)) { s.giantT = rnd(75, 120); s.giant = Math.floor(rnd(0, 4)); }
+    if (!s.lap && (s.giantT -= dt) <= 0 && !s.rocks.some(r => r.size === 3)) { s.giantT = rnd(75, 120); s.giant = Math.floor(rnd(0, 4)); }
     // baú: aparece no chão, abre com 5 toques e vai embora se ninguém ligar
     if (s.chest) { if ((s.chest.l -= dt) <= 0) s.chest = null; } else if (!twist(s, 'b') && Math.random() < dt / 110) s.chest = { x: rnd(214, 236), y: 640, l: 14, taps: 0 };
   }
@@ -128,8 +137,9 @@ var Extras = (() => {
       return 'baú';
     }
     if (twist(s, 'l')) for (let i = 0; i < 4; i++) if (near(LAMPS[i][0], LAMPS[i][1], 25)) { s.fz.lamps[i] = OIL; s.events.push({ e: 'lamp', x: LAMPS[i][0], y: LAMPS[i][1] }); return 'lanterna acesa'; }
-    if (s.fz.awake && near(BOSS.x, BOSS.y, BOSS.r + 6)) { hurt(s, 1); s.events.push({ e: 'tap', x, y }); } // o toque também abre a comporta
+    if (s.fz.awake && near(BOSS.x + (s.lap ? 18 : 0), BOSS.y, BOSS.r + 6)) { hurt(s, 1); s.events.push({ e: 'tap', x, y }); } // o toque também abre a comporta
     if (twist(s, 'q')) for (const r of s.rocks) if (r.hot !== undefined && !r.held && r.hot < .9 && near(r.x, r.y, 38)) { r.hot = 1; s.events.push({ e: 'quente', x: r.x, y: r.y }); }
+    if (s.lap) return; // as máquinas da Mina Dourada têm os próprios toques
     if (on(s, 'trava') && y > 395 && y < 470 && x < 275) { if (++s.ev.taps >= 3) { const v = s.avg * 5; s.ev = null; s.evT = rnd(35, 60); s.events.push({ e: 'bonus', x, y, v }); s.pay(v); } return 'destravando'; }
     if (near(HAMMER.x, HAMMER.y - 12, 20)) { if (s.hammer > 0) return 'martelo voltando'; s.hammer = 4; s.hit = .3; api.hammer(); return 'martelo'; }
     if (near(SPRING.x, SPRING.y, 24)) { if (s.spring > 0) return 'mola armando'; s.spring = 6; s.sprung = .35; for (const r of s.rocks) if (!r.held && r.x > 290 && r.y > 690) { r.vy = -rnd(330, 520); r.vx = -rnd(140, 330); r.quiet = 0; } return 'mola'; }
@@ -148,6 +158,12 @@ var Extras = (() => {
     robos: ['Tatus de roda', 'Tatus com placas', 'Tatus de elite', 'Tatus de aço', 'Tatus reais']
   };
   const HAMMER = { x: 226, y: 392 }, SPRING = { x: 356, y: 812 };
+  const br = x => x.toFixed(1).replace('.0', '').replace('.', ',');
+  // milhão, bilhão, trilhão e daí em diante
+  const big = n => { const i = Math.min(8, Math.floor(Math.log10(n) / 3 + 1e-9)); return br(Math.floor(n / 10 ** (i * 3 - 1)) / 10) + ['', 'k', 'M', 'B', 'T', 'q', 'Q', 's', 'S'][i]; };
+  const fmt = n => n < 1e4 ? String(Math.floor(n + 1e-6)) : n < 1e6 ? br(Math.floor(n / 100) / 10) + 'k' : big(n);
+  const short = n => fmt(n).replace(/^(\d{3}),\d/, '$1'); // nas etiquetas, 252,8M vira 252M
+
   /* Loja: gasta o dinheiro que sobra. Melhorias valem em todas as fases; peças especiais ligam e desligam.
      Preço fixo, que quadruplica a cada nível: cada nível fica ao alcance umas quatro fases depois do anterior. */
   const PERKS = {
@@ -178,6 +194,6 @@ var Extras = (() => {
   }
   const canShop = s => Object.keys(PERKS).some(k => s.money >= perkCost(s, k)) || Object.keys(SPECIAL).some(k => !s.shop.own[k] && s.money >= SPECIAL[k][1]);
 
-  return { PERKS, SPECIAL, PERKMAX, noShop, readShop, perk, using, perkCost, shopBuy, canShop, twist, news, LAMPS, OIL, PARTS, BOSS, fresh, lit, mark, linked, broke, worth, cleared, GIANTS, EVENTS, MUSEUM, NAME, TOTAL, KIND, CLASS, NAMES, FORMS, HAMMER, SPRING, init, tick, tap, find, count, on, begin, count1, goalText };
+  return { fmt, short, PERKS, SPECIAL, PERKMAX, noShop, readShop, perk, using, perkCost, shopBuy, canShop, bossHp, letters, twist, news, LAMPS, OIL, PARTS, BOSS, fresh, lit, mark, linked, broke, worth, cleared, GIANTS, EVENTS, MUSEUM, NAME, TOTAL, KIND, CLASS, NAMES, FORMS, HAMMER, SPRING, init, tick, tap, find, count, on, begin, count1, goalText };
 })();
 if (typeof module !== 'undefined') module.exports = Extras;

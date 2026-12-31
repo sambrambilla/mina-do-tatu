@@ -59,8 +59,10 @@ var Volta = (() => {
       m.fireT -= STEP; if (m.fire > 0 && (m.dbl -= STEP) <= 0) m.fire = 0;
       const w = m.wagons.find(q => q.st === 'carrega');
       if (m.fire > 0 && m.fireT <= 0 && m.iris > .6 && w && room(s) > 0) {
-        let g = null; for (const q of s.rocks) if (onRamp(q)) { q.quiet = 0; if (q.y > 294 && (!g || q.x < g.x)) g = q; }
-        if (g && g.x < 214) { g.slide = w; g.slideT = 0; g.past = 1; g.vx = Math.min(g.vx, -130); w.inc++; m.fire--; m.fireT = .075; } else if (g) g.vx -= 30;
+        let g = null, far = null; for (const q of s.rocks) if (onRamp(q)) { q.quiet = 0; if (q.x < 226 && (!g || q.y > g.y)) g = q; if (!far || q.x - q.y * .5 < far.x - far.y * .5) far = q; } // a mais baixa junto da boca sai primeiro
+        m.stuck = g ? 0 : (m.stuck || 0) + STEP; // rede de segurança: aberta há 1 s sem ninguém na boca, puxa a mais próxima
+        if (!g && far && m.stuck > 1) { m.stuck = 0; far.slide = w; far.slideT = 0; far.past = 1; w.inc++; m.fire--; fly(s, far, IRIS.x + 8, IRIS.y, .25, 0, () => { far.held = null; far.vx = -130; far.vy = 0; far.quiet = 0; }); }
+        else if (g) { g.slide = w; g.slideT = 0; g.past = 1; g.vx = Math.min(g.vx, -130); w.inc++; m.fire--; m.fireT = .075; } else if (far) far.vx -= 30;
       }
       m.iris += clamp((m.fire > 0 && (w || near) || near ? 1 : 0) - m.iris, -STEP * 5, STEP * 7);
       for (const q of s.rocks) if (q.slide && !q.held) { // chegou no fim da calha, ou demorou demais: entra no vagão
@@ -136,7 +138,7 @@ var Volta = (() => {
         else if (w.st === 'descarrega') {
           if ((w.idle += STEP) > .09 && w.load.length && s.shaft + m.fly.filter(f => f.shaft).length < 6) { w.idle = 0; const r = w.load.pop(); fly(s, r, rnd(286, 324), 502, .34, 46, () => { r.held = null; r.deep = 1; r.vx = 0; r.vy = 60; r.quiet = 0; }); m.fly[m.fly.length - 1].shaft = true; }
           if (!w.load.length) w.st = 'volta';
-        } else if (!blocked(w)) {
+        } else if ((w.st === 'vai' && w.p > .93) || !blocked(w)) {
           const v = st.speed(s) * STEP * wet * (w.st === 'volta' ? 1.7 : m.gust > 0 ? 2.3 : 1), q = w.p + v; w.roll = (w.roll || 0) + v * 20;
           if (w.st === 'vai' && q >= 1) { w.p = 1; w.st = 'descarrega'; w.idle = 0; } else if (w.st === 'volta' && q >= 2) { w.p = 0; w.st = 'carrega'; w.idle = 0; } else w.p = q;
         }

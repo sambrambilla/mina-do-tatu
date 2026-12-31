@@ -203,7 +203,7 @@ var Draw = (() => {
       if (e.e === 'puxou') { move.peso = 1; for (let i = 0; i < 6; i++) fx.push({ x: 196, y: 226, vx: rnd(-90, 90), vy: rnd(-60, 40), l: .35, dot: i % 2 }); }
       if (e.e === 'up' && !s.lap && s.lv[e.k] === 15 && (e.k === 'comporta' && S.has(s, 'e') || e.k === 'varredor' && (S.has(s, 'e') || S.has(s, 'r')))) notes.push({ a: 'Passagem aberta', b: 'as pedras descem melhor', l: 3 });
       if (e.e === 'up' && !s.lap && e.k === 'comporta' && s.lv.comporta % 5 === 0) { notes.push({ a: 'Novo contrapeso', b: S.WEIGHTS[S.weight(s)].name, l: 3 }); if (s.lv.comporta === 10) notes.push({ a: 'Segunda comporta', b: 'abre sozinha', l: 3 }); }
-      if (e.e === 'ready') rings.push(s.lap ? { x: 120, y: 326, l: 1 } : { x: 150, y: 257, l: 1 });
+      if (e.e === 'ready') rings.push(s.lap ? { x: 170, y: 313, l: 1 } : { x: 150, y: 257, l: 1 });
       if (e.e === 'tap') chips(2);
       if (e.e === 'touch') { // resposta no ponto do dedo: anel sempre, e uma palavra dizendo o que aconteceu
         rings.push({ x: e.x, y: e.y, l: 1 });
@@ -216,7 +216,7 @@ var Draw = (() => {
       if (e.e === 'sell') { move.coletor = 1; plus(72 + rnd(-14, 14), 664, e.v, e.gem); if (e.gem) txt.push({ x: 74, y: 640, s: e.gem, l: 1.5, z: 14 }); }
       if (e.e === 'up') move[e.k] = 1;
       if (e.e === 'up' && s.lv[e.k] % 5 === 0) { // forma nova: nome e uma chuva de lascas no lugar da peça
-        const at = (s.lap ? { funil: [250, 230], comporta: [120, 320], esteira: [144, 450], varredor: [24, 424], rolos: [305, 540], preciosas: [90, 190], coletor: [68, 680], robos: [250, 750] } : { funil: [316, 160], comporta: [150, 300], esteira: [144, 442], varredor: [24, 416], rolos: [305, 540], preciosas: [147, 152], coletor: [74, 730], robos: [200, 770] })[e.k];
+        const at = (s.lap ? { funil: [300, 190], comporta: [170, 313], esteira: [144, 450], varredor: [24, 424], rolos: [305, 540], preciosas: [90, 190], coletor: [68, 680], robos: [250, 750] } : { funil: [316, 160], comporta: [150, 300], esteira: [144, 442], varredor: [24, 416], rolos: [305, 540], preciosas: [147, 152], coletor: [74, 730], robos: [200, 770] })[e.k];
         notes.push({ a: 'Forma nova', b: s.lap ? S.VOLTA.NAMES[e.k] + ' ' + S.VOLTA.MATTER[form(s.lv[e.k])] : S.X.FORMS[e.k][form(s.lv[e.k])], l: 2.4 }); if (notes.length > 3) notes.shift(); rings.push({ x: at[0], y: at[1], l: 1 });
         for (let i = 0; i < 18; i++) fx.push({ x: at[0], y: at[1], vx: rnd(-190, 190), vy: rnd(-230, 20), l: .5, dot: i % 2 });
       }
@@ -224,7 +224,9 @@ var Draw = (() => {
       if (e.e === 'museu') shout('Nova no museu', e.name);
       if (e.e === 'chegou') shout('Atenção', e.name);
       if (e.e === 'raio') chips(10, 0);
-      if (e.e === 'balao') txt.push({ x: 74, y: 600, s: '+' + S.X.fmt(Math.round(e.v)), l: 1.7, z: e.full ? 19 : 15 });
+      if (e.e === 'pousou') for (let i = 0; i < 6; i++) fx.push({ x: 40 + i * 11, y: 748, vx: rnd(-60, 60), vy: rnd(-60, -10), l: .3, dot: 1 });
+      if (e.e === 'raspa') for (let i = 0; i < 12; i++) fx.push({ x: e.x, y: e.y, vx: rnd(-150, 10), vy: rnd(-130, 40), l: .4, dot: i % 2 });
+      if (e.e === 'balao') txt.push({ x: 80, y: 668, s: '+' + S.X.fmt(Math.round(e.v)), l: 1.7, z: e.full ? 19 : 15 });
       if (e.e === 'agua') { chips(9, 1); rings.push({ x: e.x, y: e.y, l: 1 }); }
       if (e.e === 'bomba') chips(6, 1);
       if (e.e === 'ferveu') notes.push({ a: 'Broca quente', b: 'toque nela para esfriar', l: 2.6 });

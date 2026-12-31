@@ -1,24 +1,31 @@
 /* Mina Dourada: as peças novas. Mesma dinâmica e mesmos níveis das fases 1 a 25, com outras máquinas:
-   funil = escavadeira, comporta = catapulta, esteira = vagões, varredor = ventilador, rolos = broca,
-   preciosas = laboratório, robos = toupeiras, coletor = balão. */
+   funil = escavadeira, comporta = comporta de íris, esteira = vagões, varredor = ventilador, rolos = broca,
+   preciosas = laboratório, robos = toupeiras, coletor = elevador. */
 var Volta = (() => {
   const T = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const FLOOR = 750, RAMP = [180, 344, 368, 324], POST = [176, 286, 176, 344], X0 = 58, X1 = 226, RAIL = 479;
+  const FLOOR = 750, RAMP = [180, 344, 368, 324], POST = [176, 170, 176, 344], X0 = 58, X1 = 226, RAIL = 479;
   const SHAFT = { x0: 269, x1: 340, y0: 480, y1: 592 }, TABLE = [258, 588, 338, 603], HOLE = 150, BASKET = [68, 716], PUMP = { x: 216, y: 700 }, FAN = { x: 24, y: 424 }, DRILL = { x: 305, y: 470 }, BALL = { x: 68, y: 648 };
-  const NAMES = { funil: 'Escavadeira', comporta: 'Catapulta', esteira: 'Vagões', varredor: 'Ventilador', rolos: 'Broca', preciosas: 'Laboratório', robos: 'Toupeiras', coletor: 'Balão' };
-  const AT = { preciosas: [24, 138, 98], funil: [280, 202, 98], comporta: [284, 380, 84], varredor: [170, 388, 90], esteira: [24, 540, 88], rolos: [142, 540, 82], coletor: [122, 590, 72], robos: [178, 804, 88] };
+  const NAMES = { funil: 'Escavadeira', comporta: 'Comporta', esteira: 'Vagões', varredor: 'Ventilador', rolos: 'Broca', preciosas: 'Laboratório', robos: 'Toupeiras', coletor: 'Elevador' };
+  const AT = { preciosas: [24, 138, 98], funil: [182, 138, 92], comporta: [284, 380, 84], varredor: [170, 388, 90], esteira: [24, 540, 88], rolos: [142, 540, 82], coletor: [122, 590, 72], robos: [178, 804, 88] };
   const SPECIAL = {
-    comporta: ['Catapulta dupla', 'Arremessa o dobro, e a escavadeira volta na hora.', 'Demora mais para recarregar.'],
+    comporta: ['Comporta dupla', 'Solta o dobro, e a escavadeira volta na hora.', 'Demora mais para recarregar.'],
     tatu: ['Toupeira capataz', 'Todas as toupeiras andam 30% mais rápido.', 'Ocupa a vaga de uma toupeira e não carrega.'],
     pilao: ['Broca de trovão', 'A cada 7 segundos, um raio quebra tudo na broca, e esses pedaços valem o triplo.', 'Entre os raios, fura mais devagar.'],
     esteira: ['Vagão ímã', 'As gemas voam da rampa direto para a broca e valem 50% a mais.', 'Os vagões andam um pouco mais devagar.'],
-    coletor: ['Balão guloso', 'Entregas seguidas enchem a barra: paga até 35% a mais.', 'Barra vazia paga 15% a menos. Parou, ela zera.']
+    coletor: ['Elevador guloso', 'Entregas seguidas enchem a barra: paga até 35% a mais.', 'Barra vazia paga 15% a menos. Parou, ela zera.']
   };
   const PERKS = {
     funil: ['Escavadeira cheia', n => `${n * 20}% de chance de uma pedra a mais`], pilao: ['Broca pesada', n => `Broca ${n * 12}% mais forte`],
-    tatu: ['Toupeira ligeira', n => `Toupeiras ${n * 6}% mais rápidas`], coletor: ['Balão rico', n => `Entregas valem ${n * 5}% a mais`]
+    tatu: ['Toupeira ligeira', n => `Toupeiras ${n * 6}% mais rápidas`], coletor: ['Elevador rico', n => `Entregas valem ${n * 5}% a mais`]
   };
   const MATTER = ['de madeira', 'de ferro', 'de bronze', 'de aço', 'de ouro'];
+  const IRIS = { x: 170, y: 313, r: 29 }, SLIDE = [180, 347, 90, 405]; // comporta de íris e a calha até o vagão
+  const ease = q => q * q * (3 - 2 * q), mix = (a, b, q) => a + (b - a) * q;
+  /* escavadeira: posição da caçamba, inclinação e cabine ao longo do ciclo u (0 a 1) */
+  function digger(u) {
+    const K = [[0, 262, 222, 0, 316], [.2, 346, 196, .5, 344], [.29, 360, 226, 1.05, 346], [.36, 346, 236, 0, 346], [.5, 262, 222, 0, 316], [.6, 258, 218, -2.05, 316], [.7, 258, 218, -2.05, 316], [.84, 262, 222, 0, 316], [1, 262, 222, 0, 316]];
+    let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], q = ease(clamp((u - a[0]) / (b[0] - a[0]), 0, 1)); return { x: mix(a[1], b[1], q), y: mix(a[2], b[2], q) - (i === 0 || i === 3 ? Math.sin(q * Math.PI) * 14 : 0), tilt: mix(a[3], b[3], q), cab: mix(a[4], b[4], q) };
+  }
   const SLOT = [[-10, -23], [10, -23], [0, -34], [-15, -33], [15, -33], [-6, -44], [7, -44], [0, -53]];
 
   function make(K) {
@@ -32,34 +39,43 @@ var Volta = (() => {
       carry: s => 3 + Math.min(3, Math.floor(lv(s, 'robos') / 5)), walk: s => (70 + 5 * lv(s, 'robos')) * (1 + .06 * X.perk(s, 'tatu')) * (X.using(s, 'tatu') ? 1.3 : 1),
       full: s => 8 + 2 * lv(s, 'coletor'), brew: s => Math.max(1.2, 6 * .9 ** (lv(s, 'preciosas') - 1))
     };
-    const fresh = () => ({ dig: .55, dug: null, arm: 0, fire: 0, fireT: 0, dbl: 0, fly: [], wagons: [], gust: 0, gustT: 2, fanCd: 0, fan: 0, bit: 500, heat: 0, hot: false, water: 0, flood: 'seco', floodT: rnd(25, 35), wet: 0, pump: 0, moles: [], bal: { v: 0, n: 0, up: 0, st: 'chao', idle: 0 }, lab: { a: 0, b: 0, t: 0 }, magT: 0, cool: 0 });
-    const onRamp = r => !r.held && r.x > 170 && r.y < 356;
+    const fresh = () => ({ dig: 0, dug: null, rush: 0, iris: 0, fire: 0, fireT: 0, dbl: 0, fly: [], wagons: [], gust: 0, gustT: 2, fanCd: 0, fan: 0, bit: 500, heat: 0, hot: false, water: 0, flood: 'seco', floodT: rnd(25, 35), wet: 0, pump: 0, moles: [], bal: { v: 0, n: 0, up: 0, st: 'chao', idle: 0 }, lab: { a: 0, b: 0, t: 0 }, magT: 0, cool: 0 });
+    const onRamp = r => !r.held && !r.slide && r.x > 170 && r.y < 356;
     const room = s => { const w = s.m.wagons.find(q => q.st === 'carrega'); return w ? st.load(s) - w.load.length - w.inc : 0; };
     const fly = (s, r, x1, y1, d, h, fn) => { r.held = 'voo'; s.m.fly.push({ r, t: 0, d, x0: r.x, y0: r.y, x1, y1, h, fn }); };
     const drop = (s, r) => { const i = s.rocks.indexOf(r); if (i >= 0) s.rocks.splice(i, 1); };
 
-    // catapulta: o toque arma uma rajada; as pedras vão uma a uma para o vagão que está carregando
+    // comporta: o toque abre a íris e solta um lote; as pedras rolam pela calha até o vagão que está carregando
     function fire(s) {
       const m = s.m; if (!m) return 'espera';
       if (m.fire > 0) return 'aberta'; if (s.gateT > 0) return 'espera'; if (!s.inBin) return 'vazia';
       if (!m.wagons.some(w => w.st === 'carrega' || !w.load.length)) return 'vagões cheios';
-      m.fire = stat.batch(s); m.fireT = 0; m.dbl = 6; s.gateT = stat.wait(s); if (X.using(s, 'comporta')) m.dig = Math.max(m.dig, .8);
+      m.fire = stat.batch(s); m.dbl = 6; s.gateT = stat.wait(s); if (X.using(s, 'comporta')) m.rush = 1.2;
       s.events.push({ e: 'lever' }); return 'abriu';
     }
-    function launch(s) {
-      const m = s.m; let r = null; for (const q of s.rocks) if (onRamp(q)) { q.quiet = 0; if (!r || q.x < r.x) r = q; } const w = m.wagons.find(q => q.st === 'carrega');
-      if (!r || !w) return false; w.inc++; m.arm = 1; r.past = 1;
-      fly(s, r, 82, 268, .1, 6, () => fly(s, r, X0 + rnd(-8, 8), 436, .62, 70, () => { w.inc--; r.held = w; w.load.push(r); w.idle = 0; s.events.push({ e: 'thud', x: r.x, y: 440 }); }));
-      s.events.push({ e: 'arremesso' }); return true;
+    function gate(s) {
+      const m = s.m; for (const w of m.wagons) w.inc = 0; let near = false;
+      for (const q of s.rocks) if (q.slide) { q.slide.inc++; if (q.x > 146) near = true; }
+      m.fireT -= STEP; if (m.fire > 0 && (m.dbl -= STEP) <= 0) m.fire = 0;
+      const w = m.wagons.find(q => q.st === 'carrega');
+      if (m.fire > 0 && m.fireT <= 0 && m.iris > .6 && w && room(s) > 0) {
+        let g = null; for (const q of s.rocks) if (onRamp(q)) { q.quiet = 0; if (q.y > 294 && (!g || q.x < g.x)) g = q; }
+        if (g && g.x < 214) { g.slide = w; g.slideT = 0; g.past = 1; g.vx = Math.min(g.vx, -130); w.inc++; m.fire--; m.fireT = .075; } else if (g) g.vx -= 30;
+      }
+      m.iris += clamp((m.fire > 0 && (w || near) || near ? 1 : 0) - m.iris, -STEP * 5, STEP * 7);
+      for (const q of s.rocks) if (q.slide && !q.held) { // chegou no fim da calha, ou demorou demais: entra no vagão
+        q.quiet = 0; q.slideT += STEP; if (q.x > 96) q.vx = Math.min(q.vx, -60);
+        if ((q.x < 98 && q.y > 380) || q.slideT > 2.2) { const v = q.slide; fly(s, q, X0 + rnd(-9, 9), 438, .2, 10, () => { q.slide = null; if (!m.wagons.includes(v) || v.st !== 'carrega') { q.held = null; return; } q.held = v; v.load.push(q); v.idle = 0; s.events.push({ e: 'thud', x: q.x, y: 440 }); }); }
+      }
     }
 
     function pay(s, full) {
       const b = s.m.bal; if (b.st !== 'chao' || !b.n) return false; const v = b.v * (full ? 1.25 : 1);
-      earn(s, v); s.events.push({ e: 'balao', v, full }); b.st = 'sobe'; b.v = 0; b.n = 0; b.idle = 0; return true;
+      earn(s, v); s.events.push({ e: 'balao', v, full }); b.st = 'sobe'; b.sino = 1.1; b.v = 0; b.n = 0; b.idle = 0; return true;
     }
     function deliver(s, r) {
       const b = s.m.bal, L = s.m.lab, v = value(s, r) * (X.on(s, 'ouro') ? 3 : X.on(s, 'filao') ? 2 : 1), gem = r.kind > 3 && r.kind < 9; drop(s, r);
-      s.avg += (Math.min(v, s.avg * 6) - s.avg) * .05; b.v += v; b.n++; b.idle = 0;
+      s.avg += (Math.min(v, s.avg * 6) - s.avg) * .05; b.v += v; b.n++; b.idle = 0; b.k = [...(b.k || []), r.kind].slice(-10);
       X.find(s, X.KIND[r.kind]); if (r.perfect) X.find(s, 'm-perfeita'); X.count1(s, 'entrega'); if (gem) X.count1(s, 'gema');
       s.streak++; s.streakT = 4; X.count1(s, 'seguidas', s.streak); if (X.using(s, 'coletor')) s.gula = Math.min(1, s.gula + 1 / 40);
       if (s.streak % 50 === 0) { const q = s.avg * 2; earn(s, q); s.events.push({ e: 'sequencia', n: s.streak, v: q }); }
@@ -82,7 +98,9 @@ var Volta = (() => {
           const d = Math.sqrt(q), p = Math.min(g - d, 1.2), nx = dx / d, ny = dy / d, ma = a.r * a.r, mb = b.r * b.r, ia = mb / (ma + mb), ib = 1 - ia; a.x -= nx * p * ia; a.y -= ny * p * ia; b.x += nx * p * ib; b.y += ny * p * ib; a.touch = b.touch = true;
         }
         for (const r of R) {
-          if (r.y < 420) { seg(r, RAMP, 8, 0, .004); seg(r, POST, 4, 0, .01); if (r.y > 200 && r.x < 160 && r.y < 400) r.x = Math.max(r.x, 20 + r.r); }
+          if (r.y < 420) { const ry = 336 - (r.x - 180) * 20 / 188 - r.r; if (r.x > 176 && r.y > ry && r.y < ry + 44) { r.y = ry; r.touch = true; } // ninguém atravessa a rampa
+            if (r.slide && r.x > 84 && r.x < 180) { const sy = 341 + (180 - r.x) * 58 / 90 - r.r * 1.1; if (r.y > sy && r.y < sy + 44) { r.y = sy; r.touch = true; } }
+            seg(r, RAMP, 8, 0, .004); if (!r.slide) seg(r, POST, 4, 0, .01); if (r.y > 200 && r.x < 160 && r.y < 400) r.x = Math.max(r.x, 20 + r.r); }
           else if (r.y < 625) {
             if (r.deep) r.x = clamp(r.x, SHAFT.x0 + r.r, SHAFT.x1 - r.r); // pedra no poço nunca sai pelos lados
             seg(r, TABLE, 5, r.size > 1 ? 0 : 70, r.size > 1 ? .02 : .09);
@@ -99,11 +117,14 @@ var Volta = (() => {
       }
     }
 
-    function dig(s) { // escavadeira: enche fora da tela, vem pelo trilho e despeja quando cabe
-      const m = s.m; if (!m.dug) { m.dug = []; for (let i = st.scoop(s) + (Math.random() < .2 * X.perk(s, 'funil') ? 1 : 0); i--;) m.dug.push(pick(s)); }
-      const next = m.dig + STEP / st.dig(s);
-      if (m.dig < .5 && next >= .5 && m.dug.length && s.inBin + m.dug.length > st.cap(s) && s.inBin > 2) return; // espera em cima da rampa
-      m.dig = next; if (m.dig >= .5 && m.dug.length) { m.dug.forEach((kind, i) => X.mark(s, addRock(s, 262 + (i % 4 - 1.5) * 26, 262 - Math.floor(i / 4) * 24, kind > 3 ? 1 : 2, { kind, vx: rnd(-20, 20), vy: 30 }))); m.dug = []; s.events.push({ e: 'drop' }); }
+    function dig(s) { // escavadeira: raspa a parede da direita, gira e despeja na rampa quando cabe
+      const m = s.m; if (!m.dug) { m.dug = []; for (let i = st.scoop(s) + (Math.random() < .2 * X.perk(s, 'funil') ? 1 : 0); i--;) m.dug.push(pick(s)); m.full = m.dug.length; }
+      m.rush -= STEP; const next = m.dig + STEP / st.dig(s) * (m.rush > 0 && m.dig < .5 ? 2.4 : 1);
+      if (m.dig < .5 && next >= .5 && s.inBin + m.dug.length > st.cap(s) && s.inBin > 2) { m.dig = .4999; return; } // espera carregada
+      if (m.dig < .27 && next >= .27) s.events.push({ e: 'raspa', x: 366, y: 232 });
+      m.dig = next; while (m.dug.length && m.dig > .53 + .13 * (1 - m.dug.length / m.full)) {
+        const kind = m.dug.pop(); X.mark(s, addRock(s, rnd(226, 262), 236 + rnd(-10, 4), kind > 3 ? 1 : 2, { kind, vx: rnd(-70, 10), vy: 70 })); s.events.push({ e: 'drop' });
+      }
       if (m.dig >= 1) { m.dig = 0; m.dug = null; }
     }
     function wagons(s) {
@@ -159,8 +180,8 @@ var Volta = (() => {
       }
     }
     function balloon(s) {
-      const b = s.m.bal; if (b.st === 'chao') { b.idle += STEP; if (b.n >= st.full(s)) pay(s, true); else if (b.n && b.idle > 6) pay(s, false); }
-      else if (b.st === 'sobe') { b.up += STEP / .85; if (b.up >= 1) { b.up = 1; b.st = 'desce'; } } else { b.up -= STEP / .7; if (b.up <= 0) { b.up = 0; b.st = 'chao'; } }
+      const b = s.m.bal; b.sino = (b.sino || 0) - STEP; b.land = (b.land || 0) - STEP; if (b.st === 'chao') { b.idle += STEP; if (b.n >= st.full(s)) pay(s, true); else if (b.n && b.idle > 6) pay(s, false); }
+      else if (b.st === 'sobe') { b.up += STEP / .85; if (b.up >= 1) { b.up = 1; b.st = 'desce'; b.k = []; } } else { b.up -= STEP / .7; if (b.up <= 0) { b.up = 0; b.st = 'chao'; b.land = .3; s.events.push({ e: 'pousou' }); } }
     }
     function lab(s) {
       const L = s.m.lab; if (!L.t || (L.t -= STEP) > 0) return; const k = L.a, r = { size: 1, kind: Math.min(8, k + 1), perfect: k === 8 }, v = value(s, r) * 3;
@@ -180,14 +201,16 @@ var Volta = (() => {
       let a = 0, b = 0; for (const r of s.rocks) { r.shrink -= STEP; if (r.held) continue; if (onRamp(r)) a++; else if (r.size > 1 && r.x > 262 && r.y > 470 && r.y < 620) b++; } s.inBin = a; s.shaft = b;
       if (s.gateT > 0 && (s.gateT -= STEP) <= 0) s.events.push({ e: 'ready' });
       if (lv(s, 'comporta') >= 10) { s.auto2 = Math.max(0, s.auto2 - STEP); if (!s.auto2 && m.fire <= 0 && a) { s.auto2 = stat.auto(s); m.fire = stat.autoBatch(s); m.dbl = 6; s.events.push({ e: 'auto' }); } }
-      m.arm = Math.max(0, m.arm - STEP * 5); m.fireT -= STEP; m.dbl -= STEP; if (m.fire > 0) { if (m.fireT <= 0 && room(s) > 0 && launch(s)) { m.fire--; m.fireT = .09; } if (m.dbl <= 0) m.fire = 0; }
+      gate(s);
       m.fanCd -= STEP; m.gust -= STEP; if ((m.gustT -= STEP) <= 0) { m.gustT = st.gust(s); m.gust = Math.max(m.gust, .8); } m.fan += STEP * (m.gust > 0 ? 26 : 5);
       m.cool -= STEP;
       if (X.using(s, 'esteira') && (m.magT -= STEP) <= 0) { const g = s.rocks.find(r => onRamp(r) && r.size < 2 && r.kind > 3 && r.y > 270); if (g && b < 6) { m.magT = .5; g.fly = 1; fly(s, g, rnd(290, 320), 500, .8, -30, () => { g.held = null; g.deep = 1; g.fly = 0; g.vy = 60; }); } }
       if (X.using(s, 'coletor')) { if (s.streakT < 1.5) s.gula = 0; } else s.gula = 0;
       dig(s); wagons(s); drill(s); moles(s); balloon(s); lab(s); flood(s); if (m.lab.done > 0) m.lab.done -= STEP;
       // pedaço e gema não ficam no poço: escorregam pela calha e caem no chão
-      for (const r of s.rocks) if (!r.held && r.size < 2 && r.y > 462 && r.y < 612 && r.x > 250 && r.x < 350) fly(s, r, rnd(346, 362), 612, rnd(.22, .5), rnd(4, 26), () => { r.held = null; r.deep = 0; r.vx = rnd(-60, 30); r.vy = 90; r.quiet = 0; });
+      for (const r of s.rocks) if (!r.held && r.size < 2 && r.y > 462 && r.y < 612 && r.x > 250 && r.x < 350) fly(s, r, rnd(340, 360), 644, rnd(.3, .56), rnd(4, 22), () => { r.held = null; r.deep = 0; r.vx = rnd(-60, 30); r.vy = 90; r.quiet = 0; });
+      // pedra inteira fora do lugar volta para a broca, para nunca ficar esquecida
+      for (const r of s.rocks) if (!r.held && !r.slide && !r.deep && s.shaft < 6 && ((r.size > 1 && r.y > 372) || (r.x < 164 && r.y > 300 && r.y < 470))) fly(s, r, rnd(286, 324), 502, .7, 60, () => { r.held = null; r.deep = 1; r.vx = 0; r.vy = 60; r.quiet = 0; });
       for (const f of m.fly.slice()) { f.t += STEP / f.d; const k = Math.min(1, f.t); f.r.x = f.x0 + (f.x1 - f.x0) * k; f.r.y = f.y0 + (f.y1 - f.y0) * k - f.h * 4 * k * (1 - k); f.r.a += STEP * 5; if (k >= 1) { m.fly.splice(m.fly.indexOf(f), 1); f.fn(); } }
       for (let i = 0; i < 4; i++) solve(s);
       for (const r of s.rocks) if (!r.held && r.size < 2 && r.y > 440 && r.y < 640) { r.idle = Math.abs(r.vx) + Math.abs(r.vy) < 14 ? (r.idle || 0) + STEP : 0; if (r.idle > 1.5) { r.idle = 0; r.vx = 150; r.vy = -90; r.quiet = 0; } }
@@ -197,13 +220,13 @@ var Volta = (() => {
     }
     function bonus(s) { if (s.bonus) { const b = s.bonus; b.l -= STEP; b.x += b.vx * STEP; b.y = b.y0 + Math.sin(s.t * 2.2) * 10; if (b.x < 50 || b.x > 340) b.vx *= -1; if (b.l <= 0) s.bonus = null; } else if ((s.bonusT -= STEP) <= 0) { s.bonus = { x: rnd(70, 320), y0: rnd(240, 660), y: 0, vx: rnd(14, 24), l: 6, type: 1 }; s.bonus.y = s.bonus.y0; s.bonusT = rnd(45, 90); } }
 
-    // toques das máquinas; sem alvo, o toque é da catapulta
+    // toques das máquinas; sem alvo, o toque é da comporta
     function tap(s, x, y) {
       const m = s.m; if (!m) return; const near = (a, b, r) => (a - x) ** 2 + (b - y) ** 2 < r * r;
       if (m.flood !== 'seco' && near(PUMP.x, PUMP.y, 40)) { if (m.flood === 'sobe') m.water = Math.max(0, m.water - .11); else m.water -= .1; m.pump = .16; s.events.push({ e: 'bomba', x: PUMP.x + 22, y: PUMP.y }); return 'bomba'; }
       if (x > 250 && x < 380 && y > 446 && y < 600 && (m.heat > .3 || m.hot)) { if (m.cool > 0) return 'esfriando'; m.cool = .5; m.heat = Math.max(0, m.heat - .35); if (m.hot && m.heat < .25) m.hot = false; s.events.push({ e: 'agua', x: 305, y: 500 }); return 'água na broca'; }
       if (near(FAN.x, FAN.y, 32)) { if (m.fanCd > 0) return 'ventilador voltando'; m.fanCd = 5; m.gust = 1.8; s.events.push({ e: 'vento' }); return 'ventania'; }
-      if (x < 118 && y > 585 && y < 748 && m.bal.n >= 3 && m.bal.st === 'chao') { pay(s, false); return 'balão solto'; }
+      if (x < 118 && y > 585 && y < 748 && m.bal.n >= 3 && m.bal.st === 'chao') { pay(s, false); return 'subindo'; }
     }
     return { tick, tap, fire, st, room };
   }
@@ -223,18 +246,24 @@ var Volta = (() => {
       pen('#F0A7A0', 1.3); for (const q of [-10, 6]) curve(() => g.ellipse(q, -2, 6, 4, 0, 0, T));
     };
     const wagon = (col, roll = 0) => { pen(col); poly(g, -24, -17, 24, -17, 18, 4, -18, 4); box(g, -27, -20, 54, 5, 1); g.fillStyle = INK; for (const q of [-15, 0, 15]) dot(g, q, -8, 1.3); for (const q of [-12, 12]) at(q, 8, () => { pen(STEEL); ring(g, 0, 0, 6); line(g, -6, 0, 6, 0); }, 1, roll); };
-    const catapult = (col, k, load, twin) => { // k: 0 armada, 1 no fim do arremesso
-      pen(WOOD); poly(g, -42, 38, 40, 38, 34, 46, -36, 46); for (const d of twin ? [-9, 5] : [0]) at(d, 0, () => { pen(col); poly(g, -28, 38, -4, -6, 4, -6, -18, 38); poly(g, 26, 38, -4, -6, 4, -6, 36, 38); at(0, 0, () => { pen(col); poly(g, -4, 40, 4, 40, 3, -58, -3, -58); pen(GOLD); curve(() => { g.moveTo(-15, -60); g.quadraticCurveTo(0, -44, 15, -60); }); pen(IRON); box(g, -10, 28, 20, 16, 2); }, 1, .5 - 1.35 * k); pen(STEEL); ring(g, 0, 0, 8); g.fillStyle = INK; dot(g, 0, 0, 2.5); });
+    const iris = (ringCol, col, q, twin) => { // q: 0 fechada, 1 aberta. As lâminas giram e recuam para o anel
+      if (twin) { pen(GOLD); g.beginPath(); g.arc(0, 0, 35, 0, T); g.moveTo(30, 0); g.arc(0, 0, 30, 0, T, true); g.fill('evenodd'); g.stroke(); }
+      pen(ringCol); g.beginPath(); g.arc(0, 0, 30, 0, T); g.moveTo(22.5, 0); g.arc(0, 0, 22.5, 0, T, true); g.fill('evenodd'); g.stroke(); g.save(); g.beginPath(); g.arc(0, 0, 22.5, 0, T); g.clip();
+      const n = 7, hole = 21 * q; if (q < .98) for (let k = 0; k < n; k++) at(0, 0, () => { pen(col, 1.4); if (k % 2) g.globalAlpha = .82; g.beginPath(); g.moveTo(hole, 0); g.lineTo(Math.cos(T / n) * hole * 1.02 + 1, Math.sin(T / n) * hole * 1.02 + 1); g.lineTo(Math.cos(T / n + .7) * 26, Math.sin(T / n + .7) * 26); g.arc(0, 0, 26, T / n + .7, -.1 + .5 * (1 - q), true); g.closePath(); g.fill(); g.globalAlpha = 1; g.stroke(); }, 1, k * T / n + q * 1.5);
+      if (q < .05) { pen(RED, 1.4); ring(g, 0, 0, 3.6); } g.restore(); pen(); g.fillStyle = 'rgba(0,0,0,0)'; g.beginPath(); g.arc(0, 0, 22.5, 0, T); g.stroke();
+      pen(GOLD, 1.1); for (let k = 0; k < 8; k++) ring(g, Math.cos(k * T / 8 + .2) * 26.2, Math.sin(k * T / 8 + .2) * 26.2, 1.9);
     };
     const bitShape = (col, spin) => { pen(col); poly(g, -17, -58, 17, -58, 13, -30, 9, -20, 4, -8, 0, 0, -4, -8, -9, -20, -13, -30); g.lineWidth = 2; for (let i = 0; i < 4; i++) { const u = ((i + spin) % 4) / 4, y = -54 + u * 48, w = 16 * (1 - u * .85); g.beginPath(); g.moveTo(-w, y - 3); g.quadraticCurveTo(0, y + 6, w, y + 1); g.stroke(); } };
-    const envelope = (greedy, gula) => {
-      pen(RED); curve(() => { g.moveTo(-14, 50); g.bezierCurveTo(-34, 30, -46, 14, -46, -8); g.bezierCurveTo(-46, -62, 46, -62, 46, -8); g.bezierCurveTo(46, 14, 34, 30, 14, 50); }); pen('#F4E9D0'); curve(() => { g.moveTo(-6, 50); g.bezierCurveTo(-18, 20, -20, -20, 0, -48.5); g.bezierCurveTo(20, -20, 18, 20, 6, 50); });
-      if (greedy) { for (const q of [-15, 15]) { pen('#fff', 1.5); ring(g, q, -16, 8); g.fillStyle = '#1B1916'; dot(g, q + 1, -15 - gula * 2, 3.4); } pen(); g.lineWidth = 2.2; line(g, -26, -28, -9, -23); line(g, 26, -28, 9, -23); }
-      pen(); line(g, -14, 50, -20, 66); line(g, 14, 50, 20, 66);
+    // gaiola do elevador; a origem é o meio do piso
+    const cage = (col, kinds, greedy, gula) => {
+      pen(BODY); box(g, -33, -58, 66, 52, 1); const P9 = [[-22, -15], [-2, -15], [19, -15], [-13, -28], [9, -28], [-23, -36], [22, -34], [-2, -41], [13, -45], [-15, -47]];
+      kinds.forEach((kd, i) => at(P9[i][0], P9[i][1], () => kd > 3 && kd < 9 ? h.gem(g, 8, kd - 4) : h.rock(g, 9.5, kd, i % 4)));
+      pen(); g.lineWidth = 1.8; for (const x of [-33, -16.5, 0, 16.5, 33]) line(g, x, -58, x, -6); pen(WOOD); box(g, -36, -7, 72, 7, 2); pen(col); box(g, -36, -65, 72, 8, 2); poly(g, -11, -65, 11, -65, 5, -73, -5, -73);
+      if (greedy) { pen('#fff', 1.2); for (let i = 0; i < 6; i++) poly(g, -30 + i * 10, -57, -20 + i * 10, -57, -25 + i * 10, -48); for (const x of [-17, 17]) { pen('#fff', 1.4); ring(g, x, -69, 7); g.fillStyle = '#1B1916'; dot(g, x + 1, -68 - gula * 2, 3); } }
     };
-    const basket = (col, teeth) => { pen(col); box(g, -24, 69, 48, 26, 3); g.lineWidth = 1.2; for (let i = 0; i < 4; i++) line(g, -15 + i * 10, 72, -15 + i * 10, 93); line(g, -22, 82, 22, 82); if (teeth) { pen('#fff', 1.2); for (let i = 0; i < 6; i++) poly(g, -24 + i * 8, 68, -16 + i * 8, 68, -20 + i * 8, 60); } pen(GOLD); box(g, -26, 67, 52, 5, 1); };
+    const bell = (x, y, a) => at(x, y, () => { pen(GOLD, 1.5); curve(() => { g.moveTo(-8, 9); g.quadraticCurveTo(-6, -7, 0, -7); g.quadraticCurveTo(6, -7, 8, 9); }); ring(g, 0, 11, 2.2); }, 1, a);
     const magnet = z => at(0, 0, () => { g.lineCap = 'butt'; for (const [c, w] of [[INK, 11], [RED, 8]]) { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(-10, 9); g.lineTo(-10, -3); g.arc(0, -3, 10, Math.PI, 0); g.lineTo(10, 9); g.stroke(); } pen(STEEL, 1.4); box(g, -15, 8, 10, 6, 1); box(g, 5, 8, 10, 6, 1); }, z);
-    return { pen, at, curve, text, mole, wagon, catapult, bitShape, envelope, basket, magnet, INK, PAPER, BODY, DIM };
+    return { pen, at, curve, text, mole, wagon, iris, bitShape, cage, bell, magnet, INK, PAPER, BODY, DIM };
   }
 
   function paint(h, s, roll, calm) {
@@ -243,14 +272,23 @@ var Volta = (() => {
     { const L = m.lab, fl = (x, kind) => { pen('rgba(80,190,235,.35)'); curve(() => { g.moveTo(x - 7, 178); g.lineTo(x - 7, 186); g.lineTo(x - 17, 206); g.lineTo(x + 17, 206); g.lineTo(x + 7, 186); g.lineTo(x + 7, 178); }); box(g, x - 10, 175, 20, 4, 1); if (kind) at(x, 197, () => h.gem(g, 6.5, kind - 4)); };
       pen(col('preciosas')); box(g, 22, 207, 150, 6, 1); fl(41, L.a); fl(79, L.b); text('=', 106, 200, 13, DIM, 'center'); pen('rgba(232,185,58,.32)'); curve(() => { g.arc(142, 190, 16, -1.12, T - 2.02); g.lineTo(135, 170); g.lineTo(149, 170); }); box(g, 131, 167, 22, 4, 1);
       if (L.t > 0) { if (!calm) { g.fillStyle = BLUE; for (let i = 0; i < 4; i++) { const u = (roll * 1.3 + i / 4) % 1; dot(g, 136 + i * 4, 202 - u * 22, 1.8); } } g.strokeStyle = GOLD; g.lineWidth = 2.4; g.beginPath(); g.arc(142, 190, 20, -T / 4, -T / 4 + T * (1 - L.t / h.V.st.brew(s))); g.stroke(); } else if (L.done > 0) at(142, 191, () => h.gem(g, 10, L.out - 4)); }
-    // escavadeira: anda no trilho, despeja e volta
-    { const u = m.dig, e = q => q * q * (3 - 2 * q), off = u < .5 ? 150 * (1 - e(Math.min(1, u / .42))) : 150 * e((u - .56 > 0 ? (u - .56) / .44 : 0)), open = u >= .5 && u < .66;
-      pen(IRON); box(g, 226, 128, 170, 6, 1); g.save(); g.beginPath(); g.rect(0, 118, 390, 200); g.clip(); at(off, 0, () => {
-        pen(GOLD); box(g, 318, 134, 54, 34, 4); pen(BLUE, 1.5); box(g, 324, 140, 19, 15, 2); pen(IRON); for (const x of [328, 362]) ring(g, x, 134, 5);
-        pen(col('funil')); poly(g, 318, 146, 322, 160, 262, 190, 254, 178); poly(g, 254, 176, 266, 184, 256, 220, 244, 218); pen(STEEL); ring(g, 259, 182, 7); ring(g, 319, 153, 7);
-        at(250, 222, () => { (m.dug || []).slice(0, 6).forEach((kd, i) => at(-20 + (i % 4) * 13, 14 - Math.floor(i / 4) * 9, () => kd > 3 ? h.gem(g, 7, kd - 4) : h.rock(g, 9, kd, i % 4))); pen(col('funil')); curve(() => { g.moveTo(-32, 17); g.lineTo(31, 17); g.quadraticCurveTo(28, 44, 0, 44); g.quadraticCurveTo(-28, 44, -32, 17); }); pen(STEEL); for (let i = 0; i < 5; i++) poly(g, -29 + i * 12, 17, -19 + i * 12, 17, -24 + i * 12, 8); }, 1, open ? -1.15 : 0); }); g.restore(); }
+    // escavadeira: braço de duas partes que alcança a parede e volta para a rampa
+    { const u = m.dig, D = digger(u), wait = u > .49 && u < .5, bob = wait && !calm ? Math.sin(roll * 2.4) * 2 : 0, shake = u > .24 && u < .36 && !calm ? Math.sin(roll * 55) * 1.3 : 0, bx = D.x + shake, by = D.y + bob, c2 = D.cab;
+      g.fillStyle = PAPER === '#0B0B0B' ? '#1A1612' : '#DCD2BC'; g.strokeStyle = INK; g.lineWidth = 1.7; g.lineJoin = 'round'; g.beginPath(); [[392, 164], [378, 168], [382, 184], [370, 194], [377, 210], [366, 222], [373, 238], [368, 252], [380, 264], [392, 268]].forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); g.fill(); g.stroke();
+      for (const [x, y, k, z] of [[384, 182, 1, 7], [386, 206, 2, 8], [381, 228, 0, 7], [386, 248, 1, 6]]) at(x, y, () => h.rock(g, z, k, 1));
+      pen(IRON); box(g, 288, 128, 106, 6, 1);
+      const sx = c2 - 8, sy = 162, px = bx, py = by - 4, L1 = 46, L2 = 46, dx = px - sx, dy = py - sy, d = Math.min(L1 + L2 - 1, Math.hypot(dx, dy)), base = Math.atan2(dy, dx), al = Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1)), an = base + al, ex = sx + Math.cos(an) * L1, ey = sy + Math.sin(an) * L1;
+      const limb = (x0, y0, x1, y1, w0, w1) => { const a = Math.atan2(y1 - y0, x1 - x0) + Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a); poly(g, x0 + ca * w0, y0 + sa * w0, x1 + ca * w1, y1 + sa * w1, x1 - ca * w1, y1 - sa * w1, x0 - ca * w0, y0 - sa * w0); };
+      pen(STEEL, 1.4); limb(sx + 4, sy - 10, (sx + ex) / 2, (sy + ey) / 2 - 3, 2.6, 2.6); pen(col('funil')); limb(sx, sy, ex, ey, 7, 5.5);
+      at(px, py, () => { // caçamba
+        const left = m.dug ? m.dug.length : 0, show = u > .3 ? left : 0; for (let i = 0; i < Math.min(7, show); i++) { const kd = m.dug[i]; at(-16 + (i % 4) * 11, 7 - Math.floor(i / 4) * 9, () => kd > 3 ? h.gem(g, 7, kd - 4) : h.rock(g, 8.5, kd, i % 4)); }
+        pen(col('funil')); curve(() => { g.moveTo(-25, 8); g.lineTo(27, 8); g.quadraticCurveTo(25, 34, 0, 34); g.quadraticCurveTo(-23, 32, -25, 8); }); g.lineWidth = 1.4; line(g, -20, 17, 21, 17); pen(STEEL); for (let i = 0; i < 3; i++) poly(g, 26 - i * 3, 9 + i * 7, 36 - i * 4, 9 + i * 7, 25 - i * 3, 15 + i * 7);
+        pen(IRON); g.lineWidth = 1.6; line(g, -22, 9, 0, 0); line(g, 22, 9, 0, 0); }, 1, D.tilt);
+      pen(col('funil')); limb(ex, ey, px, py, 5.5, 4); pen(STEEL); ring(g, ex, ey, 6); ring(g, px, py, 5);
+      pen(GOLD); box(g, c2 - 16, 134, 44, 32, 4); pen(BLUE, 1.5); box(g, c2 - 11, 139, 16, 14, 2); pen(IRON); for (const x of [c2 - 8, c2 + 20]) at(x, 134, () => { ring(g, 0, 0, 5); line(g, -5, 0, 5, 0); }, 1, c2 * .2); pen(STEEL); ring(g, sx, sy, 6.5); }
     // rampa e batente
-    pen(col('comporta')); box(g, 172, 288, 8, 58, 2); pen(BODY); poly(g, 172, 345, 372, 324, 372, 340, 172, 361); g.lineWidth = 1.5; for (let i = 0; i < 4; i++) line(g, 188 + i * 14, 356 - i * 1.4, 195 + i * 14, 348 - i * 1.4); text(`${Math.min(s.inBin || 0, 99)}/${h.V.st.cap(s)}`, 184, 276, 13, DIM);
+    pen(BODY); poly(g, 180, 346, 180, 358, 96, 412, 87, 401); g.lineWidth = 1.4; for (let i = 0; i < 5; i++) line(g, 100 + i * 16, 402 - i * 10.3, 107 + i * 16, 402 - i * 10.3); pen(IRON); poly(g, 176, 356, 183, 356, 138, 392, 132, 387);
+    pen(BODY); poly(g, 172, 345, 372, 324, 372, 340, 172, 361); g.lineWidth = 1.5; for (let i = 0; i < 4; i++) line(g, 188 + i * 14, 356 - i * 1.4, 195 + i * 14, 348 - i * 1.4); text(`${Math.min(s.inBin || 0, 99)}/${h.V.st.cap(s)}`, 186, 246, 13, DIM);
     // trilho e vagões que voltam por baixo
     const rail = () => { pen(WOOD); for (let x = 30; x < 262; x += 20) box(g, x, 481, 12, 7, 1); pen(col('esteira')); box(g, 20, 476, 240, 5, 1); };
     const turn = p => p <= 1 ? 0 : Math.PI * Math.min(1, (p - 1) / .13, 1) + (p > 1.87 ? Math.PI * (p - 1.87) / .13 : 0);
@@ -262,15 +300,17 @@ var Volta = (() => {
     if (m.fanCd > 0) { g.strokeStyle = DIM; g.lineWidth = 2; g.beginPath(); g.arc(FAN.x, FAN.y, 25, -T / 4, -T / 4 + T * (1 - m.fanCd / 5)); g.stroke(); }
     if (m.gust > 0) { g.strokeStyle = BLUE; g.lineWidth = 2; for (const [y, l, o] of [[408, 34, 0], [420, 48, .3], [434, 30, .6]]) { const x = 49 + (calm ? 0 : ((roll * 2 + o) % 1) * 60); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y - 6, x + l, y); g.stroke(); } }
     if (X.using(s, 'esteira')) at(148, 398 + (calm ? 0 : Math.sin(roll * 2)), () => { pen(); line(g, 0, -30, 0, -14); P.magnet(1); });
-    // catapulta
-    at(120, 326, () => P.catapult(col('comporta'), m.arm > 0 ? Math.min(1, m.arm * 1.4) : s.gateT > 0 ? .25 : 0, 0, X.using(s, 'comporta')));
-    { const ready = s.gateT <= 0; g.strokeStyle = ready ? INK : DIM; g.lineWidth = ready ? 2 : 3; g.globalAlpha = ready && s.inBin && !calm ? .5 + .45 * Math.sin(roll * 6) : 1; g.beginPath(); g.arc(120, 326, 17, -T / 4, -T / 4 + T * (ready ? 1 : 1 - Math.max(0, s.gateT) / h.stat.wait(s))); g.stroke(); g.globalAlpha = 1; if (s.lv.comporta >= 10) { g.strokeStyle = GOLD; g.lineWidth = 2; g.beginPath(); g.arc(120, 326, 21.5, -T / 4, -T / 4 + T * (1 - s.auto2 / h.stat.auto(s))); g.stroke(); } }
     // chão e túnel
     g.fillStyle = PAPER === '#0B0B0B' ? '#1A1612' : '#DCD2BC'; g.fillRect(0, FLOOR, 390, 46); g.fillStyle = PAPER; g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.roundRect(128, 762, 250, 24, 12); g.fill(); g.stroke();
     const under = m.moles.filter(w => w.h < .5), upm = m.moles.filter(w => w.h > 0), rank = f('robos');
     for (const w of under) { for (const r of w.bag) small(r, .6); at(w.x, 784, () => { g.scale(w.dir, 1); P.mole(rank); }, .56); }
     // poço da broca
     for (const r of s.rocks) if (!r.held) h.stone(r); h.links(s);
+    // comporta de íris na frente das pedras, com o anel da recarga
+    { const ready = s.gateT <= 0, x = IRIS.x, y = IRIS.y, twin = X.using(s, 'comporta'), R = twin ? 39 : 34; pen(col('comporta')); box(g, x - 9, y + 28, 18, 9, 1); box(g, x - 4, y - 84, 9, 54, 1); g.lineWidth = 1.3; for (let q = y - 76; q < y - 34; q += 12) line(g, x - 3, q + 5, x + 4, q);
+      at(x, y, () => P.iris(col('comporta'), COLOR[f('comporta') === 3 ? 1 : 3], m.iris, twin)); if (twin) { pen(GOLD, 1.4); box(g, x - 12, y - 52, 24, 14, 2); text('2×', x, y - 41, 11, '#1B1916', 'center'); }
+      g.strokeStyle = ready ? GOLD : DIM; g.lineWidth = 3; g.globalAlpha = ready && s.inBin && !calm ? .5 + .5 * Math.sin(roll * 6) : 1; g.beginPath(); g.arc(x, y, R, -T / 4, -T / 4 + T * (ready ? 1 : 1 - Math.max(0, s.gateT) / h.stat.wait(s))); g.stroke(); g.globalAlpha = 1;
+      if (s.lv.comporta >= 10) { const q = 1 - s.auto2 / h.stat.auto(s); g.strokeStyle = BLUE; g.lineWidth = 2; g.beginPath(); g.arc(x, y, R + 4.5, -T / 4, -T / 4 + T * q); g.stroke(); } }
     { const x = DRILL.x, j = m.boring && !calm ? Math.sin(roll * 70) * 1.2 : 0, volt = X.using(s, 'pilao'); pen(col('rolos')); box(g, 262, 476, 7, 108); box(g, 340, 476, 7, 84);
       at(x + j, m.bit, () => { pen(STEEL); box(g, -6, -58 - (m.bit - 486) - 6, 12, m.bit - 480, 1); P.bitShape(m.hot ? FIRE : volt ? BLUE : COLOR[Math.max(1, f('rolos'))], m.boring ? (roll * 9) % 4 : 0); });
       pen(col('rolos')); box(g, 256, 466, 98, 13, 2); pen(IRON); box(g, x - 21, 450, 42, 34, 4); pen(m.hot ? RED : FIRE, 1.5); for (let i = 0; i < 3; i++) box(g, x - 15 + i * 11, 457, 7, 14, 1);
@@ -285,10 +325,16 @@ var Volta = (() => {
     if (X.using(s, 'tatu')) at(188, FLOOR, () => { pen(); line(g, -14, -8, -14, -46); pen(GOLD); poly(g, -14, -46, -30, -41, -14, -35); P.mole(4, false); pen(RED); poly(g, 21, -13, 33, -19, 33, -5, 21, -9); }, 1.3);
     // bomba da enchente
     { const on = m.flood !== 'seco'; at(PUMP.x, 0, () => { pen(IRON); box(g, -7, 700, 14, 50, 2); box(g, -13, 744, 26, 6, 1); poly(g, 7, 708, 22, 708, 22, 722, 16, 722, 16, 714, 7, 714); at(0, 700, () => { pen(on ? RED : IRON); box(g, -30, -4, 34, 7, 2); pen(on ? GOLD : STEEL); ring(g, -30, 0, 5); }, 1, m.pump > 0 ? -.45 : .3); if (on) { g.strokeStyle = INK; g.lineWidth = 1.8; g.setLineDash([4, 4]); g.beginPath(); g.arc(0, 700, 38, calm ? 0 : roll, (calm ? 0 : roll) + T); g.stroke(); g.setLineDash([]); } }); }
-    // balão
-    { const b = m.bal, y = BALL.y - 720 * b.up * b.up, full = h.V.st.full(s), sw = calm ? 0 : Math.sin(roll * 1.4) * (b.up ? 3 : .8); if (!b.up) { pen(); g.lineWidth = 1.5; line(g, 44, 740, 32, FLOOR); line(g, 92, 740, 104, FLOOR); }
-      at(BALL.x + sw, y, () => { P.envelope(X.using(s, 'coletor'), s.gula); pen(FIRE, 1.3); const z = b.up ? 1.5 : 1; curve(() => { g.moveTo(-5, 62); g.quadraticCurveTo(-6, 62 - 8 * z, 0, 62 - 15 * z - (calm ? 0 : Math.sin(roll * 14) * 2)); g.quadraticCurveTo(6, 62 - 8 * z, 5, 62); }); const n = Math.min(3, Math.ceil(b.n / full * 3)); for (let i = 0; i < n; i++) at(-12 + i * 12, 65, () => i === 1 ? h.gem(g, 7, 4) : h.rock(g, 8, i ? 0 : 1, i)); P.basket(col('coletor'), X.using(s, 'coletor')); text(Math.min(100, Math.floor(b.n / full * 100)) + '%', 0, X.using(s, 'coletor') ? 14 : 4, 14, '#1B1916', 'center'); });
-      if (X.using(s, 'coletor')) { pen(PAPER, 1.5); box(g, 118, 664, 8, 72, 2); g.fillStyle = s.gula > .7 ? RED : GOLD; solid(g, 120, 734 - 68 * s.gula, 4, 68 * s.gula, 0); } }
+    // elevador: sobe com o contrapeso descendo, some na superfície e volta vazio
+    { const b = m.bal, full = h.V.st.full(s), rise = 158 * ease(b.up), jolt = b.land > 0 && !calm ? Math.abs(Math.sin(b.land * 21)) * 9 * b.land : 0, greedy = X.using(s, 'coletor'), y = 746 - rise - jolt, top = 592, mc = col('coletor'), ringing = b.sino > 0;
+      pen(BODY); g.fillStyle = PAPER === '#0B0B0B' ? '#141414' : '#EAE4D6'; box(g, 33, top, 70, FLOOR - top, 0);
+      pen(); g.lineWidth = 1.5; line(g, 14, top + 6, 14, 614 + rise * .75); pen(IRON); box(g, 8, 614 + rise * .75, 12, 30, 2); pen(); g.lineWidth = 1.3; line(g, 8, 624 + rise * .75, 20, 624 + rise * .75);
+      g.save(); g.beginPath(); g.rect(0, top, 130, FLOOR - top); g.clip(); pen(); g.lineWidth = 1.6; line(g, 64, top + 8, 64, y - 72); line(g, 72, top + 8, 72, y - 72); at(68, y, () => P.cage(mc, b.k || [], greedy, s.gula)); g.restore();
+      pen(mc); box(g, 26, top, 7, FLOOR - top, 1); box(g, 103, top, 7, FLOOR - top, 1); pen(); g.lineWidth = 1.2; for (let q = top + 12; q < FLOOR - 6; q += 14) { line(g, 26, q, 33, q + 6); line(g, 103, q + 6, 110, q); }
+      pen(WOOD); box(g, 6, top - 8, 110, 9, 2); at(68, top + 6, () => { pen(STEEL); ring(g, 0, 0, 10); line(g, -10, 0, 10, 0); line(g, 0, -10, 0, 10); }, 1, b.up * 9); pen(STEEL); ring(g, 14, top + 4, 4);
+      const n = Math.min(5, b.st === 'chao' ? Math.floor(b.n / full * 5 + .001) : 0); for (let i = 0; i < 5; i++) { g.fillStyle = i < n ? '#2FA866' : PAPER; g.strokeStyle = INK; g.lineWidth = 1.3; g.beginPath(); g.rect(113, 732 - i * 14, 8, 11); g.fill(); g.stroke(); }
+      P.bell(120, 636, ringing && !calm ? Math.sin(roll * 34) * .5 : 0); if (ringing) { g.strokeStyle = GOLD; g.lineWidth = 1.8; for (const q of [14, 19]) { g.beginPath(); g.arc(120, 636, q, -.5, .5); g.stroke(); } }
+      if (greedy) { pen(PAPER, 1.4); box(g, 124, 674, 7, 69, 2); g.fillStyle = s.gula > .7 ? RED : GOLD; solid(g, 126, 741 - 65 * s.gula, 3, 65 * s.gula, 0); } }
     for (const v of m.fly) v.r.size > 1 ? small(v.r, .85) : h.stone(v.r);
     // água
     if (m.water > 0) { const y = FLOOR - 310 * m.water; g.fillStyle = 'rgba(60,160,215,.3)'; g.strokeStyle = BLUE; g.lineWidth = 2.4; g.beginPath(); g.moveTo(-10, y); for (let i = 0; i < 14; i++) g.quadraticCurveTo(i * 30 + (calm ? 0 : Math.sin(roll * 2) * 8), y - 8, i * 30 + 20, y); g.stroke(); g.lineTo(420, 797); g.lineTo(-10, 797); g.closePath(); g.fill(); }
@@ -296,11 +342,11 @@ var Volta = (() => {
   /* vitrine da loja com as peças novas */
   function goods(h, g, id) {
     const P = kit(h, g), { pen, at, text, INK } = P, { line, poly, ring, box } = h, bolt = (x, y, z) => at(x, y, () => { pen(GOLD, 1.5); poly(g, 3, -14, -8, 3, -1, 3, -4, 14, 8, -4, 1, -4); }, z), st = (x, y, r, k) => at(x, y, () => h.rock(g, r, k, 1)), gm = (x, y, r, i) => at(x, y, () => h.gem(g, r, i));
-    if (id === 'comporta') { at(4, 14, () => P.catapult('#B0733C', .15, 0, true)); st(-38, -42, 10, 1); st(-56, -22, 9, 2); pen(GOLD); box(g, 40, -40, 26, 18, 2); text('2×', 53, -27, 12, '#1B1916', 'center'); }
+    if (id === 'comporta') { at(-4, 4, () => P.iris('#B0733C', STEEL, .62, true), 1.45); pen(GOLD); box(g, 40, -50, 30, 20, 2); text('2×', 55, -35, 14, '#1B1916', 'center'); st(-52, 34, 12, 1); st(-36, 48, 11, 2); gm(-60, 52, 9, 1); }
     if (id === 'tatu') { at(-2, 46, () => { pen(); line(g, -16, -8, -16, -50); pen(GOLD); poly(g, -16, -50, -34, -44, -16, -37); P.mole(4, false); pen(RED); poly(g, 21, -13, 34, -20, 34, -4, 21, -9); }, 1.75); }
     if (id === 'pilao') { pen(IRON); box(g, -24, -58, 48, 26, 4); at(0, 34, () => P.bitShape(BLUE, 0), 1.25); st(0, 44, 13, 1); bolt(-36, 14, 1.2); bolt(36, 10, 1.2); }
     if (id === 'esteira') { st(-10, 12, 9, 1); st(10, 12, 9, 2); at(0, 36, () => P.wagon('#B0733C'), 1.35); pen(); line(g, 0, -58, 0, -44); at(0, -30, () => P.magnet(1.25)); gm(-34, -8, 8, 1); gm(36, -10, 8, 3); gm(0, -2, 8, 4); }
-    if (id === 'coletor') at(0, -14, () => { P.envelope(true, .8); P.basket(WOOD, true); }, .85);
+    if (id === 'coletor') { pen(IRON); box(g, -46, -62, 7, 120, 1); box(g, 39, -62, 7, 120, 1); pen(WOOD); box(g, -54, -68, 108, 9, 2); pen(); line(g, -4, -58, -4, -30); line(g, 4, -58, 4, -30); at(0, 50, () => P.cage('#B0733C', [1, 2, 0, 5, 7, 2, 8], true, .8), 1.05); }
   }
   return { make, paint, goods, NAMES, AT, SPECIAL, PERKS, MATTER, FLOOR };
 })();

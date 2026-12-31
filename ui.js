@@ -17,7 +17,7 @@
   function layout() {
     const v = s.lap > 0; if (laid === v) return; laid = v; document.body.classList.toggle('volta', v);
     for (const k in AT) { const b = $('b-' + k), q = v ? Sim.VOLTA.AT[k] : AT[k]; b.style.left = q[0] + 'px'; b.style.top = q[1] + 'px'; b.style.width = v ? q[2] + 'px' : ''; b.children[0].textContent = part(k); }
-    $('hint').textContent = v ? 'Quando a volta em torno da catapulta fechar, toque em qualquer lugar para arremessar' : 'Quando a barra da comporta encher, toque em qualquer lugar para abrir';
+    $('hint').textContent = v ? 'Quando o anel da comporta fechar, toque em qualquer lugar para abrir' : 'Quando a barra da comporta encher, toque em qualquer lugar para abrir';
   }
   const part = k => s.lap ? Sim.VOLTA.NAMES[k] : Sim.PARTS[k].name;
   function hud() {
@@ -118,7 +118,7 @@
   soundLabels(); for (const n of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(n, Sound.unlock, true);
   document.addEventListener('visibilitychange', () => Sound.sleep(document.hidden));
   const brief = (p, l = s.lap) => { const n = Sim.X.news(p, l); return n.length === 1 ? `${n[0][0]}. ${n[0][1]}` : n.map(q => `${q[0]}: ${q[2]}.`).join(' '); };
-  $('gear').onclick = () => { if (s.done) return finish(); const n = brief(s.phase); dialog('Pausa', s.lap ? `${n ? `Nesta fase: ${n}\n\n` : ''}Toque em qualquer lugar para usar a catapulta. Toque na broca para esfriar, no balão para soltar antes da hora (cheio, ele paga 25% a mais), no ventilador para uma ventania e na bomba quando a água subir. Leve tudo ao nível 20 para passar de fase.` : `${n ? `Nesta fase: ${n}\n\n` : ''}Toque em qualquer lugar para abrir a comporta. Leve as peças ao nível 20, e os tatus ao ${Sim.top(s, 'robos')}, para passar de fase. Também dá para tocar em: contrapeso, martelo, mola, calha, roda, baú, bônus e pedra gigante.`); };
+  $('gear').onclick = () => { if (s.done) return finish(); const n = brief(s.phase); dialog('Pausa', s.lap ? `${n ? `Nesta fase: ${n}\n\n` : ''}Toque em qualquer lugar para abrir a comporta. Toque na broca para esfriar, no elevador para subir antes da hora (cheio, ele paga 25% a mais), no ventilador para uma ventania e na bomba quando a água subir. Leve tudo ao nível 20 para passar de fase.` : `${n ? `Nesta fase: ${n}\n\n` : ''}Toque em qualquer lugar para abrir a comporta. Leve as peças ao nível 20, e os tatus ao ${Sim.top(s, 'robos')}, para passar de fase. Também dá para tocar em: contrapeso, martelo, mola, calha, roda, baú, bônus e pedra gigante.`); };
 
   function size() {
     const e = getComputedStyle($('safe')), T = parseFloat(e.paddingTop) || 0, B = parseFloat(e.paddingBottom) || 0, H = innerHeight - T - B * .5; // área livre do iPhone
